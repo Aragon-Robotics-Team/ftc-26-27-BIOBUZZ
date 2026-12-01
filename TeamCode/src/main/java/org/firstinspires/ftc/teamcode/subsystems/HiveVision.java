@@ -75,6 +75,9 @@ public class HiveVision implements Subsystem {
     private HiveReader.Frame lastFrame = null;
     private long lastStaleness = -1;
     private int switches = 0;
+    // The last frame where our tags agreed on a state, and what they said: for autos that choose a side by the tags
+    private double lastReadTime = Double.NEGATIVE_INFINITY;
+    private Hive lastReadUp = null;
 
     private FusedLocalizer localizer;   // null: tags don't go to the pose
     // Turret angle each loop (a ring of the last TURRET_HISTORY), to look up where it was when a frame was taken
@@ -219,6 +222,10 @@ public class HiveVision implements Subsystem {
         }
         lastSeen = seen;
         lastFrame = HiveReader.read(tags, MatchState.alliance, LENS_HEIGHT, TILT, HEIGHT_THRESHOLD);
+        if (lastFrame.up != null) {
+            lastReadTime = now();
+            lastReadUp = lastFrame.up;
+        }
 
         Hive next = tracker.onFrame(now(), frameId, lastFrame.up, lastFrame.conflict, MatchState.hive);
         if (next != null) {
@@ -339,6 +346,19 @@ public class HiveVision implements Subsystem {
     /** The last frame's reading of our tags, or null before the first frame. */
     public HiveReader.Frame getLastFrame() {
         return lastFrame;
+    }
+
+    /**
+     * Seconds since a frame last showed our tags agreeing on which cell is up (infinite if none has yet). Only while
+     * enabled. The tags face the up cell's side, so not seeing them says the up cell faces the other way.
+     */
+    public double secondsSinceRead() {
+        return now() - lastReadTime;
+    }
+
+    /** Which cell the last frame that read our tags said was up (secondsSinceRead), or null if none has. */
+    public Hive lastReadUp() {
+        return lastReadUp;
     }
 
     /** One word for the drivers: what the camera is doing about the hive. */

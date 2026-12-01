@@ -20,6 +20,7 @@ public enum Routines {
     ONE_CYCLE_GARDEN_PARK_M(OneCycleGardenParkWithM.class),
     TWO_CYCLE_GARDEN_PARK(TwoCycleGardenPark.class),
     TWO_CYCLE_GARDEN_PARK_KNOCKOUT(TwoCycleGardenParkKnockout.class),
+    HIVE_READ_GARDEN_PARK_KNOCKOUT(HiveReadGardenParkKnockout.class),
 //    ONE_CYCLE_FLOWER_PARK(OneCycleFlowerPark.class),
 //    TWO_CYCLE_FLOWER_PARK(TwoCycleFlowerPark.class),
 //    CYCLE_GARDEN_PARK(CycleGardenPark.class),
