@@ -7,6 +7,7 @@ import static com.pedropathing.ivy.groups.Groups.deadline;
 import static com.pedropathing.ivy.groups.Groups.sequential;
 import static com.pedropathing.ivy.pedro.PedroCommands.follow;
 
+import com.bylazar.gamepad.Gamepad;
 import com.pedropathing.ivy.Command;
 import com.pedropathing.math.Pose;
 import com.pedropathing.paths.Path;
@@ -27,7 +28,6 @@ public class OneCycleGardenParkWithM extends AutoRoutine {
     public Pose startPose() {
         return poses.farStart;
     }
-
     // Path methods
     private Path leftFlowerApproach() {
         return line(poses.farStart, poses.redLeftFlowerBackout).linear(poses.farStart, poses.redLeftFlowerBackout);
