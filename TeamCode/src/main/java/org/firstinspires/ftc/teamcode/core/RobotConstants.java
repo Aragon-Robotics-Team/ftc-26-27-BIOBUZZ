@@ -395,9 +395,10 @@ public class RobotConstants {
         // planned angle for the distance and the flywheel's speed has to be right, as with the old fixed hood
         public static boolean HOOD_COMPENSATION = true;
         // Range the code may use. The sector's teeth allow about 23° to 75° in the CAD; the real stops may be tighter.
+        // Dec 3: limited to 15°-40°, all the room the hood has to move on the robot.
         // TODO: check on the robot with the Hood Tuner before running TeleOp
-        public static double HOOD_MIN_ANGLE = Math.toRadians(30);
-        public static double HOOD_MAX_ANGLE = Math.toRadians(70);
+        public static double HOOD_MIN_ANGLE = Math.toRadians(15);
+        public static double HOOD_MAX_ANGLE = Math.toRadians(40);
         // Servo position for a hood angle: a straight line through two measured points. Set them with the Hood Tuner
         // (move the hood, measure the launch angle, e.g. with a phone level on the hood lip's tangent).
         // Starting guess from the CAD gearing (6.7 servo degrees per hood degree) and the Axon's 355° servo-mode range,
