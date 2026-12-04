@@ -94,7 +94,9 @@ public class TeleOp extends OpMode {
 
     @Override
     public void init_loop() {
-        telemetry.addLine(color(bold("Did you remember to zero the turret? :-)"), YELLOW));
+        // Keeps the turret encoder's wrap count going while the turret might be turned by hand
+        telemetry.addLine(String.format("Turret reads %.0f° (check it points there)",
+                Math.toDegrees(robot.readTurretAngle())));
         MatchState.selectAlliance(gamepad2, 2, telemetry);
         // Only remembered here: the alliance can still change, so the corner is turned into a pose at start
         if (gamepad2.shareWasPressed()) initCorner = RED_LEFT_CORNER;
@@ -267,7 +269,7 @@ public class TeleOp extends OpMode {
      */
     private void showTelemetry() {
         Launcher launcher = robot.launcher;
-        Shot shot = launcher.getShot();
+        Shot shot = launcher.getAimShot();
         Pose pose = robot.drivebase.getPose();
         double loopMs = loopTimer.milliseconds();
         loopTimer.reset();
@@ -277,6 +279,7 @@ public class TeleOp extends OpMode {
         telemetry.addLine(reachLine(launcher, shot));
         telemetry.addLine(flywheelLine(launcher));
         telemetry.addLine(turretLine(launcher));
+        telemetry.addLine(hoodLine(launcher));
         telemetry.addLine("Alliance " + Html.alliance(MatchState.alliance));
         telemetry.addLine("Hive " + bold(color(MatchState.hive.toString(), MatchState.hive == Hive.LEFT ? PINK : CYAN)) + " " + hiveVisionWord());
         telemetry.addLine("Intake " + intakeWord(robot.intake.getMode()) + (robot.intake.isFeeding() ? " (feeding)" : ""));
@@ -289,6 +292,7 @@ public class TeleOp extends OpMode {
             telemetry.addLine(String.format("Flight time %.2f s", shot.timeOfFlight));
             // How far flywheel speed and turret angle can be off and the ball still goes in
             telemetry.addLine(String.format("Speed margin ±%.1f%%", shot.speedTolerance / shot.exitSpeed * 100));
+            telemetry.addLine(String.format("Hood margin ±%.1f°", Math.toDegrees(shot.hoodTolerance)));
             telemetry.addLine(String.format("Aim margin ±%.1f°", Math.toDegrees(shot.angleTolerance)));
             // How far off the hive the turret points to make up for the robot's motion
             telemetry.addLine(String.format("Aim ahead %+.1f°", Math.toDegrees(shot.leadAngle)));
@@ -357,6 +361,14 @@ public class TeleOp extends OpMode {
         else if (actual < target) word = bold(color("low", YELLOW));
         else word = bold(color("high", RED));
         return String.format("Flywheel %.0f/%.0f ", actual, target) + word + nudge(launcher.getVelocityNudge(), "");
+    }
+
+    /** Where the hood is (estimated) → where it's going, and whether it's following the flywheel's real speed. */
+    private static String hoodLine(Launcher launcher) {
+        String word = launcher.isHoodOnTarget() ? bold(color("ok", GREEN)) : bold(color("moving", YELLOW));
+        String mode = launcher.isHoodCompensating() ? color(" comp", CYAN) : "";
+        return String.format("Hood %.0f°/%.0f° ", Math.toDegrees(launcher.getHoodAngle()),
+                Math.toDegrees(launcher.getHoodTarget())) + word + mode;
     }
 
     private static String turretLine(Launcher launcher) {

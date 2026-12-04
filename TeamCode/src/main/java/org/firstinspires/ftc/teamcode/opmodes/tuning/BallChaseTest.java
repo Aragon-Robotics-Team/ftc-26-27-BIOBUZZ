@@ -83,11 +83,11 @@ public class BallChaseTest extends OpMode {
         telemetry.update();
     }
 
-    /** For init, as in Auto: whether the turret is still at its zero, and whether the Limelight sees the hive's tags. */
+    /** For init, as in Auto: where the turret reads, and whether the Limelight sees the hive's tags. */
     static void turretAndLimelightCheck(Robot robot, Telemetry telemetry) {
-        // The turret was zeroed at INIT: if it's been turned since, the aim is off by as much
-        double turret = Math.toDegrees(robot.launcher.readTurretAngle());
-        if (Math.abs(turret) > 2) telemetry.addLine(String.format("TURRET READS %.0f°: face it forward and INIT again", turret));
+        // The turret's encoder is absolute within ±60° of forward: past that it would read the wrong wrap
+        double turret = Math.toDegrees(robot.readTurretAngle());
+        if (Math.abs(turret) > 45) telemetry.addLine(String.format("TURRET READS %.0f°: face it forward and INIT again", turret));
         else telemetry.addData("Turret", "%.0f°", turret);
         int tags = robot.hiveVision.tagsInView();
         if (tags > 0) telemetry.addData("Limelight", "%d hive tags in view", tags);

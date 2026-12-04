@@ -224,6 +224,15 @@ public class Robot {
         for (Subsystem subsystem : subsystems) subsystem.start();
     }
 
+    /**
+     * The turret's angle read now, for init (before update() runs): refreshes the hubs' bulk reads first, or the
+     * encoder would read the same cached value all init and its wrap count would miss the turret being turned by hand.
+     */
+    public double readTurretAngle() {
+        for (LynxModule hub : hubs) hub.clearBulkCache();
+        return launcher.readTurretAngle();
+    }
+
     /** Refreshes the bulk-read cache, then updates every subsystem. Call once at the top of each loop. */
     public void update() {
         for (LynxModule hub : hubs) hub.clearBulkCache();
@@ -285,7 +294,16 @@ public class Robot {
         Logger.recordOutput("Turret/targetDeg", Math.toDegrees(launcher.getTurretTargetAngle()));
         Logger.recordOutput("Turret/actualDeg", Math.toDegrees(launcher.getTurretAngle()));
         Logger.recordOutput("Turret/onTarget", launcher.isTurretOnTarget());
-        ShotSolver.Shot shot = launcher.getShot();
+        Logger.recordOutput("Turret/power", launcher.getTurretPower());
+        Logger.recordOutput("Turret/encoderDeg", launcher.getEncoderDegrees());
+        Logger.recordOutput("Hood/targetDeg", Math.toDegrees(launcher.getHoodTarget()));
+        Logger.recordOutput("Hood/estimateDeg", Math.toDegrees(launcher.getHoodAngle()));
+        Logger.recordOutput("Hood/onTarget", launcher.isHoodOnTarget());
+        Logger.recordOutput("Hood/compensating", launcher.isHoodCompensating());
+        // The shot the turret and hood follow (the hood compensation's, when it has one), and the flywheel's plan
+        ShotSolver.Shot plan = launcher.getShot();
+        if (plan != null) Logger.recordOutput("Hood/planDeg", Math.toDegrees(plan.hoodAngle));
+        ShotSolver.Shot shot = launcher.getAimShot();
         Logger.recordOutput("Shot/feasible", shot != null && shot.feasible);
         if (shot != null && shot.feasible) {
             Logger.recordOutput("Shot/exitSpeed", shot.exitSpeed);
@@ -294,6 +312,8 @@ public class Robot {
             Logger.recordOutput("Shot/leadDeg", Math.toDegrees(shot.leadAngle));
             Logger.recordOutput("Shot/speedMarginPct", shot.speedTolerance / shot.exitSpeed * 100);
             Logger.recordOutput("Shot/aimMarginDeg", Math.toDegrees(shot.angleTolerance));
+            Logger.recordOutput("Shot/hoodDeg", Math.toDegrees(shot.hoodAngle));
+            Logger.recordOutput("Shot/hoodMarginDeg", Math.toDegrees(shot.hoodTolerance));
         }
 
         Logger.recordOutput("Intake/mode", intake.getMode());

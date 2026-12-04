@@ -123,7 +123,6 @@ public class MotorTester extends OpMode {
         Map<String, DcMotorSimple.Direction> directions = new HashMap<>();
         directions.put(RobotConstants.Intake.MOTOR_NAME, RobotConstants.Intake.DIRECTION);
         directions.put(RobotConstants.Launcher.FLYWHEEL_MOTOR_NAME, RobotConstants.Launcher.FLYWHEEL_DIRECTION);
-        directions.put(RobotConstants.Launcher.TURRET_MOTOR_NAME, RobotConstants.Launcher.TURRET_DIRECTION);
         directions.put(Constants.drivetrainConfig.frontLeftName.get(), Constants.drivetrainConfig.frontLeftDirection.get());
         directions.put(Constants.drivetrainConfig.backLeftName.get(), Constants.drivetrainConfig.backLeftDirection.get());
         directions.put(Constants.drivetrainConfig.frontRightName.get(), Constants.drivetrainConfig.frontRightDirection.get());

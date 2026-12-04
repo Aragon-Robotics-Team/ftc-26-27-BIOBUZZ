@@ -58,7 +58,6 @@ public class Auto extends OpMode {
 
     @Override
     public void init_loop() {
-        telemetry.addLine(Html.color(bold("Did you remember to zero the turret? :-)"), Html.YELLOW));
         MatchState.selectAlliance(gamepad1, 1, telemetry);
         int index = routines.indexOf(selected);
         if (gamepad1.dpadDownWasPressed()) index = (index + 1) % routines.size();
@@ -73,11 +72,11 @@ public class Auto extends OpMode {
         telemetry.addData("Routine", "%s   (%d/%d, dpad ↑↓)", bold(selected.toString()), index + 1, routines.size());
         Pose start = routine.startPose();
         telemetry.addData("Place robot at", "x %.1f  y %.1f  h %.0f°", start.x(), start.y(), Math.toDegrees(start.heading()));
-        // The turret was zeroed at INIT: if it's been turned since, the aim and the fused heading are off by as much
-        double turret = Math.toDegrees(robot.launcher.readTurretAngle());
-        if (Math.abs(turret) > 2) {
+        // The turret's encoder is absolute within ±60° of forward: past that it would read the wrong wrap
+        double turret = Math.toDegrees(robot.readTurretAngle());
+        if (Math.abs(turret) > 45) {
             telemetry.addLine(Html.color(bold(String.format("Turret reads %.0f°: face it forward and INIT again", turret)), Html.RED));
-        } else telemetry.addData("Turret", "%.0f°", turret);
+        } else telemetry.addData("Turret", "%.0f° (check it points there)", turret);
         // The pose leans on the hive's tags (and Solo Carry on them for which cell is up): check the Limelight sees them
         int tags = robot.hiveVision.tagsInView();
         if (tags > 0) telemetry.addData("Limelight", "%d hive tags in view", tags);

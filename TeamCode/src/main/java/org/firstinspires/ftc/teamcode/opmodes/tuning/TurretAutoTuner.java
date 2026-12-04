@@ -1,12 +1,8 @@
 package org.firstinspires.ftc.teamcode.opmodes.tuning;
 
 import static com.pedropathing.ivy.Scheduler.schedule;
-import static org.firstinspires.ftc.teamcode.core.RobotConstants.Launcher.TURRET_ENCODER_REVERSED;
-import static org.firstinspires.ftc.teamcode.core.RobotConstants.Launcher.TURRET_GEAR_RATIO;
 import static org.firstinspires.ftc.teamcode.core.RobotConstants.Launcher.TURRET_MAX_ANGLE;
 import static org.firstinspires.ftc.teamcode.core.RobotConstants.Launcher.TURRET_MIN_ANGLE;
-import static org.firstinspires.ftc.teamcode.core.RobotConstants.Launcher.TURRET_MOTOR_NAME;
-import static org.firstinspires.ftc.teamcode.core.RobotConstants.Launcher.TURRET_MOTOR_TICKS_PER_REV;
 
 import com.bylazar.configurables.annotations.Configurable;
 import com.bylazar.telemetry.PanelsTelemetry;
@@ -14,7 +10,6 @@ import com.bylazar.telemetry.TelemetryManager;
 import com.pedropathing.ivy.Scheduler;
 import com.qualcomm.robotcore.eventloop.opmode.LinearOpMode;
 import com.qualcomm.robotcore.eventloop.opmode.TeleOp;
-import com.qualcomm.robotcore.hardware.DcMotorEx;
 import com.qualcomm.robotcore.util.ElapsedTime;
 
 import org.firstinspires.ftc.teamcode.core.RobotConstants;
@@ -27,7 +22,7 @@ import java.util.List;
  * Finds the turret PID automatically with step tests: the turret moves STEP_DEG, holds, and the move is scored
  * (overshoot, ringing, shaking, how close it ends up). Each trial is one step each way, ±STEP_DEG/2 around where the
  * turret starts, through the same PID loop the Launcher runs.
- * Start with the turret facing forward: that's where it zeroes.
+ * Start with the turret within 60° of forward (the encoder is absolute within that), with TURRET_ENCODER_ZERO set.
  *
  * 0. kS: ramps the power up slowly each way until the turret starts to move. That's the friction kS has to beat,
  *    so the PID doesn't stall a few degrees short of the target.
@@ -56,10 +51,8 @@ public class TurretAutoTuner extends LinearOpMode {
     public static double KS_MAX = 0.4;              // give up finding kS past this power
 
     private Launcher launcher;
-    private DcMotorEx turret;
     private TelemetryManager panels;
     private double safeAngle;
-    private double ticksPerRadian;
     private double ks = 0;
     private final List<String> report = new ArrayList<>();
     private boolean aborted = false;
@@ -93,18 +86,15 @@ public class TurretAutoTuner extends LinearOpMode {
         double savedD = RobotConstants.Launcher.TURRET_KD;
         double savedS = RobotConstants.Launcher.TURRET_KS;
         Scheduler.reset();
-        launcher = new Launcher(hardwareMap); // zeroes the turret where it is
-        turret = hardwareMap.get(DcMotorEx.class, TURRET_MOTOR_NAME);
+        launcher = new Launcher(hardwareMap); // reads where the turret is from its absolute encoder
         safeAngle = Math.min(Math.toRadians(SAFE_ANGLE_DEG), Math.min(-TURRET_MIN_ANGLE, TURRET_MAX_ANGLE));
         panels = PanelsTelemetry.INSTANCE.getTelemetry();
 
         // Before start the turret is unpowered: turning it CCW by hand should make the angle go up.
         // Read straight from the encoder, since launcher.update() would run the turret loop.
-        ticksPerRadian =
-                (TURRET_ENCODER_REVERSED ? -1 : 1) * TURRET_MOTOR_TICKS_PER_REV * TURRET_GEAR_RATIO / (2 * Math.PI);
         while (opModeInInit()) {
             panels.addLine("Turret Auto Tuner");
-            panels.addLine("Turret facing forward, nothing in its way. It will step " + Math.round(STEP_DEG / 2)
+            panels.addLine("Turret near forward, nothing in its way. It will step " + Math.round(STEP_DEG / 2)
                     + "° each way, over and over.");
             panels.addLine("Press start. Press stop at any time to cut power.");
             panels.addData("Angle (deg)", Math.toDegrees(encoderAngle()));
@@ -262,7 +252,7 @@ public class TurretAutoTuner extends LinearOpMode {
                 }
                 // Shaking: the power keeps reversing once it should be holding
                 if (t > STEP_WINDOW_S / 2) {
-                    double power = turret.getPower();
+                    double power = launcher.getTurretPower();
                     if (Math.abs(power) > SHAKE_POWER && Math.abs(lastPower) > SHAKE_POWER
                             && Math.signum(power) != Math.signum(lastPower)) reversals++;
                     if (Math.abs(power) > SHAKE_POWER) lastPower = power;
@@ -295,7 +285,7 @@ public class TurretAutoTuner extends LinearOpMode {
         ElapsedTime timer = new ElapsedTime();
         while (opModeIsActive() && power <= KS_MAX) {
             power = KS_RAMP * timer.seconds();
-            turret.setPower(direction * power);
+            launcher.setTurretPowerDirect(direction * power);
             double angle = encoderAngle();
             if (Math.abs(angle - start) > Math.toRadians(KS_MOVE_DEG)) {
                 moved = true;
@@ -306,7 +296,7 @@ public class TurretAutoTuner extends LinearOpMode {
             panels.addData("Moved (deg)", Math.toDegrees(angle - start));
             panels.update(telemetry);
         }
-        turret.setPower(0);
+        launcher.setTurretPowerDirect(0);
         timer.reset();
         while (opModeIsActive() && timer.seconds() < 0.3) idle();
         if (!opModeIsActive()) aborted = true;
@@ -314,7 +304,7 @@ public class TurretAutoTuner extends LinearOpMode {
     }
 
     private double encoderAngle() {
-        return turret.getCurrentPosition() / ticksPerRadian;
+        return launcher.readTurretAngle();
     }
 
     private void setGains(double p, double i, double d) {
@@ -327,7 +317,7 @@ public class TurretAutoTuner extends LinearOpMode {
     /** Leave the turret off and keep the result on screen until stop. */
     private void finish() {
         Scheduler.reset();
-        turret.setPower(0);
+        launcher.setTurretPowerDirect(0);
         while (opModeIsActive()) {
             for (String line : report) panels.addLine(line);
             panels.update(telemetry);

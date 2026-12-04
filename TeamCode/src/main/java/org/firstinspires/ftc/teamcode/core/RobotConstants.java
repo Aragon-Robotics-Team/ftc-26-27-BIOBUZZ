@@ -64,11 +64,24 @@ public class RobotConstants {
         public static double AUTO_SHOOT_MS = 2000; // how long Auto holds the gate open to empty the robot
     }
 
+    /**
+     * Bar across the front of the intake that swings down for matchloading (CAD "Intake": 1/8" Alm Matchloader Plate,
+     * PLA Matchloader). A goBILDA torque servo on each side drives its plate through a short link; the plates pivot on
+     * the front intake roller shaft, and the bar sits 6.25 in out from that shaft. The two sides are mirror images, so
+     * one servo is reversed and both take the same positions. The CAD can't give the positions themselves (they depend
+     * on which spline tooth each horn went on): set them with the Matchloader Tuner.
+     */
     public static class Matchloader {
-        public static String SERVO_NAME = "matchloader";
+        public static String LEFT_SERVO_NAME = "matchloaderLeft";
+        public static String RIGHT_SERVO_NAME = "matchloaderRight";
+        public static boolean LEFT_REVERSED = false;
+        public static boolean RIGHT_REVERSED = true; // mirrored
+        // Added to the right servo's position so both sides reach the same angle: the horns' spline teeth rarely line
+        // up exactly, and a mismatch twists the bar and stalls both servos. TODO: set with the Matchloader Tuner
+        public static double RIGHT_TRIM = 0;
 
-        public static double UP_POSITION = 0.250; // TODO: tune the value
-        public static double DOWN_POSITION = 0.6; // TODO: tune the value
+        public static double UP_POSITION = 0.25;  // TODO: tune with the Matchloader Tuner
+        public static double DOWN_POSITION = 0.6; // TODO: tune with the Matchloader Tuner
     }
 
     public static class Led {
@@ -280,10 +293,7 @@ public class RobotConstants {
 
     public static class Launcher {
         public static String FLYWHEEL_MOTOR_NAME = "flywheel";
-        public static String TURRET_MOTOR_NAME = "turret";
-
         public static DcMotorSimple.Direction FLYWHEEL_DIRECTION = DcMotorSimple.Direction.FORWARD;
-        public static DcMotorSimple.Direction TURRET_DIRECTION = DcMotorSimple.Direction.FORWARD;
 
         // ---- Flywheel ----
         // goBILDA 6000 RPM: 28 ticks/rev, about 2800 ticks/sec flat out. The counter-rollers are geared off this motor.
@@ -323,47 +333,109 @@ public class RobotConstants {
 
         // ---- Turret ----
         // Angles are robot-relative radians: 0 = facing the front of the robot, positive = counter-clockwise.
-        public static double TURRET_MOTOR_TICKS_PER_REV = 8192; // REV Through Bore on the motor shaft (1:1), in the turret motor's encoder port (Oct 26)
-        public static double TURRET_GEAR_RATIO = 100.0 / 30.0;   // motor revs per turret rev (30T:100T)
-        // The Through Bore counts down when the turret turns CCW. setDirection(TURRET_DIRECTION) flips the count too,
-        // so changing TURRET_DIRECTION means checking this again.
-        public static boolean TURRET_ENCODER_REVERSED = false; // Oct 26
+        // Two Axon MINI+ servos in continuous rotation (CR) mode turn the 90T ring (CAD "Turret", Dec 3): each servo
+        // has a 60T MOD 0.8 gear on a shared 20T pinion, and a 30T helical on the pinion's shaft drives the 90T ring.
+        // 60/20 × 30/90 = 1: one servo turn is one turret turn. Both sit spline-up on the same mount and mesh the same
+        // pinion, so the same power turns them the same way: same direction. If they fight (buzz, get hot), flip one.
+        public static String TURRET_LEFT_SERVO_NAME = "turretLeft";
+        public static String TURRET_RIGHT_SERVO_NAME = "turretRight";
+        public static DcMotorSimple.Direction TURRET_LEFT_DIRECTION = DcMotorSimple.Direction.FORWARD;
+        public static DcMotorSimple.Direction TURRET_RIGHT_DIRECTION = DcMotorSimple.Direction.FORWARD;
+        // Melonbotics analog absolute encoder on a second 30T meshing the ring, in a hub analog port. It turns
+        // TURRET_ENCODER_RATIO times per turret turn, so the Launcher counts its wraps (core.TurretEncoder). It's
+        // absolute within one wrap (120° of turret): at INIT the turret has to be within ±60° of forward (or of where
+        // Auto left it) for the right wrap to be picked. No more zeroing by hand.
+        public static String TURRET_ENCODER_NAME = "turretEncoder";
+        public static double TURRET_ENCODER_RATIO = 90.0 / 30.0; // encoder turns per turret turn (CAD)
+        public static double TURRET_ENCODER_MAX_VOLTAGE = 3.3;   // volts at a full turn. TODO: check (Turret Tuner shows min / max)
+        // Turning the turret CCW must make the angle go up: flip this if the Turret Tuner shows it going down
+        public static boolean TURRET_ENCODER_REVERSED = false;   // TODO: check on the robot
+        // The encoder's reading (degrees, 0-360) with the turret facing straight forward. Face it forward and read
+        // "Encoder raw (deg)" in the Turret Tuner. TODO: set on the robot
+        public static double TURRET_ENCODER_ZERO = 0;
         // TODO: set turret soft limits from CAD
         public static double TURRET_MIN_ANGLE = Math.toRadians(-112.5); // ±90° plus 22.5° each side (Nov 9)
         public static double TURRET_MAX_ANGLE = Math.toRadians(112.5);
-        // Turret pivot relative to the robot center (inches, +x forward, +y left): the ring gear's axis (CAD, Oct 26)
+        // Turret pivot relative to the robot center (inches, +x forward, +y left): the ring gear's axis (CAD, Oct 26;
+        // still centered in the Dec 3 CAD)
         public static double TURRET_OFFSET_X = 0;
         public static double TURRET_OFFSET_Y = 0;
-        // TODO: tune from turret tuner opmode
-        public static double TURRET_KP = 1.9;         // power per radian of error (Oct 26)
-        public static double TURRET_KI = 0;           // power per radian-second (Oct 26)
-        public static double TURRET_KD = 0.0759;           // power per radian/sec of speed error (Oct 26)
-        // Static friction: added toward the target, so small errors still move the turret. TODO: add ?
-        public static double TURRET_KS = 0;
+        // Starting points for the CR servos, NOT tuned: the old values were for the geared motor, about 4x faster.
+        // Run the Turret Auto Tuner, then check in the Turret Tuner. TODO: tune
+        public static double TURRET_KP = 2.0;         // power per radian of error
+        public static double TURRET_KI = 0;           // power per radian-second
+        public static double TURRET_KD = 0.05;        // power per radian/sec of speed error
+        // Static friction: added toward the target, so small errors still move the turret. CR servos have a small
+        // deadband around 0 power, so this matters more than it did with the motor. TODO: from the Turret Auto Tuner
+        public static double TURRET_KS = 0.04;
         public static double TURRET_KS_DEADBAND = Math.toRadians(0.5); // no kS this close, so it doesn't buzz on target
-        public static double TURRET_MAX_POWER = 0.8;
+        public static double TURRET_MAX_POWER = 1.0;
         public static double TURRET_ANGLE_TOLERANCE = Math.toRadians(1); // when not aiming with ShotSolver
         public static double TURRET_NUDGE = Math.toRadians(1); // per operator press
 
         // ---- Tracking ----
         // Velocity feedforward, so the turret keeps up while the robot drives and turns instead of lagging behind.
-        // Power per radian/sec of turret speed. 1 / free speed is a good start: 1150 RPM / (100/30) ≈ 36 rad/s. TODO: tune
-        public static double TURRET_KV = 1.0 / 36;
+        // Power per radian/sec of turret speed. 1 / free speed is a good start: an Axon MINI+ at 1:1 in CR mode does
+        // roughly 90 RPM ≈ 9.5 rad/s. TODO: measure (full power in the Turret Tuner, read the speed)
+        public static double TURRET_KV = 1.0 / 9.5;
         // Aim from where the robot will be this far ahead, to make up for loop, localizer lag, and transfer time (seconds). TODO: tune
         public static double AIM_LOOKAHEAD = 0.2;
 
+        // ---- Hood ----
+        // An Axon servo in the launcher turns the moving hood (it carries the three 1 in counter-rollers) around the
+        // flywheel axle (CAD "Launcher", Dec 3). The servo's shaft has a 26T helical each side, meshing a gear sector on
+        // each moving hood: sector pitch radius ≈ 5.17 in (≈175T), so the servo turns ≈6.7° per hood degree. The hood is
+        // concentric with the flywheel, so the launch angle moves 1:1 with it. "Hood angle" everywhere is the launch
+        // angle above horizontal. In the Dec 3 CAD the hood lip is at 137° around the axle: a 47° launch.
+        public static String HOOD_SERVO_NAME = "hood";
+        // Re-solve the hood every loop from the flywheel's MEASURED speed and the robot's motion (it makes up for the
+        // flywheel dropping after a ball, and for driving toward / away from the hive). Off: the hood holds the
+        // planned angle for the distance and the flywheel's speed has to be right, as with the old fixed hood
+        public static boolean HOOD_COMPENSATION = true;
+        // Range the code may use. The sector's teeth allow about 23° to 75° in the CAD; the real stops may be tighter.
+        // TODO: check on the robot with the Hood Tuner before running TeleOp
+        public static double HOOD_MIN_ANGLE = Math.toRadians(30);
+        public static double HOOD_MAX_ANGLE = Math.toRadians(70);
+        // Servo position for a hood angle: a straight line through two measured points. Set them with the Hood Tuner
+        // (move the hood, measure the launch angle, e.g. with a phone level on the hood lip's tangent).
+        // Starting guess from the CAD gearing (6.7 servo degrees per hood degree) and the Axon's 355° servo-mode range,
+        // with 0.5 at the CAD's 47°. The direction (whether a higher position raises the hood) isn't known. TODO: measure
+        public static double HOOD_LOW_ANGLE = Math.toRadians(30);
+        public static double HOOD_LOW_POSITION = 0.18;
+        public static double HOOD_HIGH_ANGLE = Math.toRadians(70);
+        public static double HOOD_HIGH_POSITION = 0.94;
+        // How fast the hood turns (rad/s of hood): about the Axon's ~550°/s through the 6.7:1 gearing. The code can't see
+        // the servo's position, so it estimates it from this to know when the hood has got there. TODO: measure
+        public static double HOOD_SPEED = Math.toRadians(80);
+        public static double HOOD_ANGLE_TOLERANCE = Math.toRadians(1); // when not aiming with ShotSolver
+        // Where the ball leaves, from the CAD: the ball's center rides on a circle of BALL_PATH_RADIUS around the
+        // flywheel axle (between the 72 mm wheel and the hood), and leaves where the hood ends. The axle is
+        // HOOD_AXLE_AHEAD in front of the turret axis (along the shot) and HOOD_AXLE_HEIGHT above the tiles
+        public static double HOOD_AXLE_AHEAD = 2.34;
+        public static double HOOD_AXLE_HEIGHT = 9.75;
+        public static double BALL_PATH_RADIUS = 2.45;
+        // The hood angle the flywheel's speed is planned for: steep close in, flatter far out, a straight line between
+        // these two points (clamped to the range). From the shot model: a standing shot only goes in above a minimum
+        // launch angle (about 55° at 36 in, 45° at 60 in, 35° at 84 in, under 30° past 100 in), and a few degrees above
+        // it is the most forgiving. With HOOD_COMPENSATION the hood then moves off this angle as the shot needs.
+        public static double HOOD_PLAN_NEAR_DISTANCE = 36;  // inches, turret to the opening
+        public static double HOOD_PLAN_NEAR_ANGLE = Math.toRadians(60);
+        public static double HOOD_PLAN_FAR_DISTANCE = 120;
+        public static double HOOD_PLAN_FAR_ANGLE = Math.toRadians(32);
+        // Closer than HOOD_PLAN_NEAR_DISTANCE and no shot at the planned angle: try this much steeper, a few times
+        public static double HOOD_PLAN_STEP = Math.toRadians(5);
+
         // ---- Shot model (ShotSolver) ----
-        // Every shot is simulated (gravity, drag, and lift if the ball spins) to find the exit speed and turret angle that put the
-        // ball through the middle of the opening, allowing for the robot's motion.
-        public static double HOOD_ANGLE = Math.toRadians(74); // fixed hood, above horizontal (Oct 28)
-        public static double EXIT_HEIGHT = 10.3543;  // inches above the tiles where the ball leaves (CAD, Oct 26)
-        public static double EXIT_RADIUS = 0;   // inches from the turret axis to where the ball leaves
+        // Every shot is simulated (gravity, drag, and lift if the ball spins) to find the exit speed, hood angle and
+        // turret angle that put the ball through the middle of the opening, allowing for the robot's motion.
         // Flywheel ticks/sec per inch/sec of ball exit speed. Depends on wheel size and grip, so it has to be measured:
         // stand still, nudge the flywheel until shots go through the middle of the opening, and read "Calibration" in
         // the TeleOp details. Average it over a few distances. Starting estimate: the 72 mm Rhino wheel at 1:1 on the
         // 28-tick motor, the ball leaving at 80% of rim speed (counter-rollers: both surfaces move, so the full rim
         // speed, not the half a single wheel on a fixed hood gives): 28 / (π × 2.835 in × 0.8) ≈ 3.9 (Oct 29).
         // Grip 0.7 to 0.9 makes it 4.5 to 3.5.
+        // Measured on the old fixed-hood launcher: the Dec 3 launcher pinches the ball between the 60 / 72 mm wheels
+        // and the counter-rollers on the moving hood, so re-measure it (Shot Calibration). TODO: re-measure
         public static double FLYWHEEL_TICKS_PER_EXIT_SPEED = 3.4;
         // The ball keeps the robot's velocity when it leaves; false simulates every shot from a standstill
         public static boolean SHOOT_ON_THE_MOVE = true;

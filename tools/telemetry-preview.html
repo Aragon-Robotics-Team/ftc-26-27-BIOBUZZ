@@ -473,6 +473,12 @@ function turretLine(s, L) {
   return `Turret ${fs(s.turret, 0)}°/${fs(s.turretTarget, 0)}° ` + word + nudgeText(s.turNudge, "°");
 }
 
+// Hood (sample values: not on the controls): estimate / target, and whether it follows the flywheel's real speed
+function hoodLine(s) {
+  const word = Math.abs(s.hood - s.hoodTarget) <= s.hoodTol ? bold(color("ok", HTML.GREEN)) : bold(color("moving", HTML.YELLOW));
+  return `Hood ${f(s.hood, 0)}°/${f(s.hoodTarget, 0)}° ` + word + (s.spinning ? color(" comp", HTML.CYAN) : "");
+}
+
 function lines(s) {
   const L = launcher(s);
   const out = [];
@@ -488,11 +494,13 @@ function lines(s) {
   add(reachLine(s));
   add(flywheelLine(s, L));
   add(turretLine(s, L));
+  add(hoodLine(s));
   add("Alliance " + allianceTag(s.alliance));
   add("Hive " + bold(color(s.hive, s.hive === "LEFT" ? HTML.PINK : HTML.CYAN)));
   add("Intake " + { INTAKE: bold(color("in", HTML.GREEN)), OUTTAKE: bold(color("out", HTML.YELLOW)), OFF: bold(color("off", HTML.GRAY)) }[s.intake]
     + (s.feeding ? " (feeding)" : ""));
   add("Gate " + (s.gate ? bold(color("open", HTML.GREEN)) : bold(color("closed", HTML.GRAY))));
+  add("Matchloader " + bold(color("up", HTML.GRAY)));
   tiers.push(out.length);
 
   // 2. Numbers
@@ -500,6 +508,7 @@ function lines(s) {
     add(`Ball speed ${f(exit, 0)} in/s`);
     add(`Flight time ${f(flight, 2)} s`);
     add(`Speed margin ±${f(s.flyTol / FLYWHEEL_TICKS_PER_EXIT_SPEED / exit * 100 * 2, 1)}%`);
+    add(`Hood margin ±${f(s.hoodTol * 2, 1)}°`);
     add(`Aim margin ±${f(s.turTol * 2, 1)}°`);
     add(`Aim ahead ${fs(s.lead, 1)}°`);
   }
@@ -544,6 +553,7 @@ function lines(s) {
 const base = {
   spinning: true, target: 1980, actual: 1972, flyTol: 40, velNudge: 0,
   turret: 12.4, turretTarget: 12.9, turTol: 1.5, turNudge: 0,
+  hood: 47.6, hoodTarget: 48.0, hoodTol: 0.8,
   aiming: true, feasible: true, sotm: true, lead: 3.1,
   alliance: "RED", hive: "RIGHT", intake: "INTAKE", feeding: false, gate: false, loopMs: 11.5,
   pose: { x: 26, y: 104, h: -30 }, headingTarget: -30,
