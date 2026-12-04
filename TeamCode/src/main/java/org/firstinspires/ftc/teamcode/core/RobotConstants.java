@@ -336,7 +336,9 @@ public class RobotConstants {
         // Two Axon MINI+ servos in continuous rotation (CR) mode turn the 90T ring (CAD "Turret", Dec 3): each servo
         // has a 60T MOD 0.8 gear on a shared 20T pinion, and a 30T helical on the pinion's shaft drives the 90T ring.
         // 60/20 × 30/90 = 1: one servo turn is one turret turn. Both sit spline-up on the same mount and mesh the same
-        // pinion, so the same power turns them the same way: same direction. If they fight (buzz, get hot), flip one.
+        // pinion, so the same power turns them the same way: same direction (confirmed by the team, Dec 3). Keep the
+        // two equal. If + power turns the turret clockwise (it must turn CCW), flip BOTH together; set
+        // TURRET_ENCODER_REVERSED separately so the angle goes up CCW.
         public static String TURRET_LEFT_SERVO_NAME = "turretLeft";
         public static String TURRET_RIGHT_SERVO_NAME = "turretRight";
         public static DcMotorSimple.Direction TURRET_LEFT_DIRECTION = DcMotorSimple.Direction.FORWARD;
