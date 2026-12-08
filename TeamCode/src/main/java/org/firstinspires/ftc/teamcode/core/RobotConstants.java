@@ -355,9 +355,11 @@ public class RobotConstants {
         // The encoder's reading (degrees, 0-360) with the turret facing straight forward. Face it forward and read
         // "Encoder raw (deg)" in the Turret Tuner. TODO: set on the robot
         public static double TURRET_ENCODER_ZERO = 0;
-        // TODO: set turret soft limits from CAD
-        public static double TURRET_MIN_ANGLE = Math.toRadians(-112.5); // ±90° plus 22.5° each side (Nov 9)
-        public static double TURRET_MAX_ANGLE = Math.toRadians(112.5);
+        // Soft limits, 3° inside the hard stops (Dec 7): from straight forward (the Limelight facing the intake's front
+        // bar) the turret can turn 180° right (clockwise, negative) and 135° left (counter-clockwise, positive).
+        // Targets between them, behind the robot on the left, park on the nearer limit (TurretLimits)
+        public static double TURRET_MIN_ANGLE = Math.toRadians(-180); // right; hard stop -180°
+        public static double TURRET_MAX_ANGLE = Math.toRadians(135);  // left; hard stop +135°
         // Turret pivot relative to the robot center (inches, +x forward, +y left): the ring gear's axis (CAD, Oct 26;
         // still centered in the Dec 3 CAD)
         public static double TURRET_OFFSET_X = 0;
@@ -394,19 +396,15 @@ public class RobotConstants {
         // flywheel dropping after a ball, and for driving toward / away from the hive). Off: the hood holds the
         // planned angle for the distance and the flywheel's speed has to be right, as with the old fixed hood
         public static boolean HOOD_COMPENSATION = true;
-        // Range the code may use. The sector's teeth allow about 23° to 75° in the CAD; the real stops may be tighter.
-        // Dec 3: limited to 15°-40°, all the room the hood has to move on the robot.
-        // TODO: check on the robot with the Hood Tuner before running TeleOp
+        // The hood's range: servo positions just inside the hard stops, set with the Hood Tuner (square saves MIN,
+        // circle saves MAX), and the launch angles at those stops, from the design (not measured). Angles in between
+        // are spread evenly between the two positions (Launcher.hoodPosition).
+        // Starting positions: 0 is the servo's zero, just inside the low stop; 0.465 is 40° by the 6.7:1 gearing.
+        // TODO: set the positions on the robot with the Hood Tuner before running TeleOp
+        public static double HOOD_MIN_POSITION = 0;
+        public static double HOOD_MAX_POSITION = 0.465;
         public static double HOOD_MIN_ANGLE = Math.toRadians(15);
         public static double HOOD_MAX_ANGLE = Math.toRadians(40);
-        // Servo position for a hood angle: a straight line through two measured points. Set them with the Hood Tuner
-        // (move the hood, measure the launch angle, e.g. with a phone level on the hood lip's tangent).
-        // Starting guess from the CAD gearing (6.7 servo degrees per hood degree) and the Axon's 355° servo-mode range,
-        // with 0.5 at the CAD's 47°. The direction (whether a higher position raises the hood) isn't known. TODO: measure
-        public static double HOOD_LOW_ANGLE = Math.toRadians(30);
-        public static double HOOD_LOW_POSITION = 0.18;
-        public static double HOOD_HIGH_ANGLE = Math.toRadians(70);
-        public static double HOOD_HIGH_POSITION = 0.94;
         // How fast the hood turns (rad/s of hood): about the Axon's ~550°/s through the 6.7:1 gearing. The code can't see
         // the servo's position, so it estimates it from this to know when the hood has got there. TODO: measure
         public static double HOOD_SPEED = Math.toRadians(80);

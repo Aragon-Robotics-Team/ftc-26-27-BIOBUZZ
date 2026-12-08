@@ -21,7 +21,13 @@ final class TurretLimits {
         // Already parked on a limit: stay there. (Checked against the limits, not just wasClipped, so a limit changed
         // from Panels mid-match can't leave the turret parked off one.)
         if (wasClipped && (previousTarget == min || previousTarget == max)) return previousTarget;
-        // Just left the range: the limit nearest the target
-        return wanted > 0 ? max : min;
+        // Just left the range: the limit nearest the target, going around the back. The limits needn't be symmetric:
+        // with -177° / +132°, a target at 175° is 8° past -177° (the far side of 180°) but 43° past +132°
+        return Math.abs(wrap(wanted - max)) <= Math.abs(wrap(wanted - min)) ? max : min;
+    }
+
+    /** An angle difference as -π..π. */
+    private static double wrap(double angle) {
+        return Math.atan2(Math.sin(angle), Math.cos(angle));
     }
 }

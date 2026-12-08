@@ -395,7 +395,7 @@ function launcher(s) {
   else if (ready) status = "READY";
   else if (!hasShot) status = "NO_SHOT";
   else status = atSpeed ? "AIMING" : "SPINNING_UP";
-  const atLimit = Math.abs(s.turretTarget) >= 112.5; // TURRET_MIN_ANGLE / TURRET_MAX_ANGLE
+  const atLimit = s.turretTarget <= -177 || s.turretTarget >= 132; // TURRET_MIN_ANGLE / TURRET_MAX_ANGLE
   return { target, spinning, atSpeed, onTarget, hasShot, ready, status, atLimit };
 }
 

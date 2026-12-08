@@ -243,7 +243,7 @@ public class Launcher implements Subsystem {
                 .requiring(turretLeft);
     }
 
-    /** Move the hood to a launch angle (radians, kept to HOOD_MIN_ANGLE..HOOD_MAX_ANGLE). Finishes once it's there. */
+    /** Move the hood to a launch angle (radians, kept to the hood range). Finishes once it's there. */
     public Command setHood(double angle) {
         return Command.build()
                 .setStart(() -> hoodTarget = ShotSolver.clampHood(angle))
@@ -296,18 +296,19 @@ public class Launcher implements Subsystem {
         return Math.hypot(target.x() - pivot.x(), target.y() - pivot.y());
     }
 
-    /** Hood servo position for a launch angle: the line through the two calibration points, kept to 0..1. */
+    /**
+     * Hood servo position for a launch angle (radians): HOOD_MIN_POSITION is HOOD_MIN_ANGLE, HOOD_MAX_POSITION is
+     * HOOD_MAX_ANGLE, and angles in between are spread evenly between them. Kept to 0..1.
+     */
     public static double hoodPosition(double angle) {
-        double span = HOOD_HIGH_ANGLE - HOOD_LOW_ANGLE;
-        double f = span == 0 ? 0 : (angle - HOOD_LOW_ANGLE) / span;
-        return Range.clip(HOOD_LOW_POSITION + f * (HOOD_HIGH_POSITION - HOOD_LOW_POSITION), 0, 1);
+        double f = (angle - HOOD_MIN_ANGLE) / (HOOD_MAX_ANGLE - HOOD_MIN_ANGLE); // 0 at min, 1 at max
+        return Range.clip(HOOD_MIN_POSITION + f * (HOOD_MAX_POSITION - HOOD_MIN_POSITION), 0, 1);
     }
 
-    /** Launch angle for a hood servo position: the inverse of {@link #hoodPosition}. */
+    /** Launch angle (radians) for a hood servo position: the inverse of {@link #hoodPosition}. */
     public static double hoodAngleAt(double position) {
-        double span = HOOD_HIGH_POSITION - HOOD_LOW_POSITION;
-        double f = span == 0 ? 0 : (position - HOOD_LOW_POSITION) / span;
-        return HOOD_LOW_ANGLE + f * (HOOD_HIGH_ANGLE - HOOD_LOW_ANGLE);
+        double f = (position - HOOD_MIN_POSITION) / (HOOD_MAX_POSITION - HOOD_MIN_POSITION); // 0 at min, 1 at max
+        return HOOD_MIN_ANGLE + f * (HOOD_MAX_ANGLE - HOOD_MIN_ANGLE);
     }
 
     // ---- State ----
