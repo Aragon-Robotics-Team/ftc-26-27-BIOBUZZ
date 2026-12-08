@@ -2,19 +2,22 @@
 <Robot type="FirstInspires-FTC">
     <LynxUsbDevice name="Control Hub Portal" serialNumber="(embedded)" parentModuleAddress="173">
         <LynxModule name="Expansion Hub 2" port="2">
-            <goBILDA5202SeriesMotor name="intake" port="0" />
             <goBILDA5202SeriesMotor name="flywheel" port="1" />
-            <goBILDA5202SeriesMotor name="turret" port="2" />
-            <Servo name="led" port="3" />
-            <Servo name="matchloader" port="4" />
-            <Servo name="gate" port="5" />
+            <goBILDA5202SeriesMotor name="intake" port="3" />
+            <Servo name="gate" port="0" />
+            <ContinuousRotationServo name="turretLeft" port="1" />
+            <Servo name="hood" port="2" />
+            <Servo name="matchloaderLeft" port="4" />
+            <ContinuousRotationServo name="turretRight" port="5" />
+            <AnalogInput name="turretEncoder" port="0" />
         </LynxModule>
         <LynxModule name="Control Hub" port="173">
             <goBILDA5202SeriesMotor name="leftFront" port="0" />
             <goBILDA5202SeriesMotor name="leftRear" port="1" />
             <goBILDA5202SeriesMotor name="rightFront" port="2" />
             <goBILDA5202SeriesMotor name="rightRear" port="3" />
-            <goBILDAPinpoint name="pinpoint" port="0" bus="1" />
+            <Servo name="matchloaderRight" port="4" />
+            <goBILDAPinpoint name="pinpoint" port="0" bus="0" />
         </LynxModule>
     </LynxUsbDevice>
     <Webcam name="webcam" serialNumber="UC852" />
