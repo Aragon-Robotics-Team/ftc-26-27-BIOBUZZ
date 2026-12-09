@@ -1,13 +1,14 @@
 package org.firstinspires.ftc.teamcode.subsystems;
 
 import static com.pedropathing.ivy.commands.Commands.instant;
-import static org.firstinspires.ftc.teamcode.core.RobotConstants.Matchloader.DOWN_POSITION;
+import static org.firstinspires.ftc.teamcode.core.RobotConstants.Matchloader.LEFT_DOWN_POSITION;
 import static org.firstinspires.ftc.teamcode.core.RobotConstants.Matchloader.LEFT_REVERSED;
 import static org.firstinspires.ftc.teamcode.core.RobotConstants.Matchloader.LEFT_SERVO_NAME;
+import static org.firstinspires.ftc.teamcode.core.RobotConstants.Matchloader.LEFT_UP_POSITION;
+import static org.firstinspires.ftc.teamcode.core.RobotConstants.Matchloader.RIGHT_DOWN_POSITION;
 import static org.firstinspires.ftc.teamcode.core.RobotConstants.Matchloader.RIGHT_REVERSED;
 import static org.firstinspires.ftc.teamcode.core.RobotConstants.Matchloader.RIGHT_SERVO_NAME;
-import static org.firstinspires.ftc.teamcode.core.RobotConstants.Matchloader.RIGHT_TRIM;
-import static org.firstinspires.ftc.teamcode.core.RobotConstants.Matchloader.UP_POSITION;
+import static org.firstinspires.ftc.teamcode.core.RobotConstants.Matchloader.RIGHT_UP_POSITION;
 
 import com.pedropathing.ivy.Command;
 import com.qualcomm.robotcore.hardware.HardwareMap;
@@ -17,8 +18,8 @@ import com.qualcomm.robotcore.util.Range;
 import org.firstinspires.ftc.robotcore.external.Telemetry;
 
 /**
- * Bar across the front of the intake that swings down for matchloading. A servo on each side, mirrored: the reversed
- * one makes the same position mean the same bar angle on both sides, so they never twist the bar.
+ * Bar across the front of the intake that swings down for matchloading. A servo on each side, mirrored (one is
+ * reversed). Each has its own up and down position so any horn misalignment is tuned out directly.
  */
 public class Matchloader implements Subsystem {
     private final Servo left, right;
@@ -49,13 +50,14 @@ public class Matchloader implements Subsystem {
 
     private void apply(boolean down) {
         this.down = down;
-        setPosition(down ? DOWN_POSITION : UP_POSITION);
+        if (down) setPositions(LEFT_DOWN_POSITION, RIGHT_DOWN_POSITION);
+        else setPositions(LEFT_UP_POSITION, RIGHT_UP_POSITION);
     }
 
-    /** Both servos to this position (the right one trimmed by RIGHT_TRIM), e.g. from the Matchloader Tuner. */
-    public void setPosition(double position) {
-        left.setPosition(Range.clip(position, 0, 1));
-        right.setPosition(Range.clip(position + RIGHT_TRIM, 0, 1));
+    /** Each servo to its own position, e.g. from the Matchloader Tuner. */
+    public void setPositions(double leftPosition, double rightPosition) {
+        left.setPosition(Range.clip(leftPosition, 0, 1));
+        right.setPosition(Range.clip(rightPosition, 0, 1));
     }
 
     public boolean isDown() {
