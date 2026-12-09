@@ -402,8 +402,8 @@ public class RobotConstants {
         // are spread evenly between the two positions (Launcher.hoodPosition).
         // Starting positions: 0 is the servo's zero, just inside the low stop; 0.465 is 40° by the 6.7:1 gearing.
         // TODO: set the positions on the robot with the Hood Tuner before running TeleOp
-        public static double HOOD_MIN_POSITION = 0;
-        public static double HOOD_MAX_POSITION = 0.465;
+        public static double HOOD_MIN_POSITION = 0.865;
+        public static double HOOD_MAX_POSITION = 0.385;
         public static double HOOD_MIN_ANGLE = Math.toRadians(15);
         public static double HOOD_MAX_ANGLE = Math.toRadians(40);
         // How fast the hood turns (rad/s of hood): about the Axon's ~550°/s through the 6.7:1 gearing. The code can't see
