@@ -1,19 +1,19 @@
 package org.firstinspires.ftc.teamcode.core;
 
 import static com.pedropathing.ivy.commands.Commands.conditional;
-import static com.pedropathing.api.Paths.line;
+// import static com.pedropathing.api.Paths.line;
 import static com.pedropathing.ivy.commands.Commands.instant;
-import static com.pedropathing.ivy.commands.Commands.lazy;
+// import static com.pedropathing.ivy.commands.Commands.lazy;
 import static com.pedropathing.ivy.commands.Commands.waitMs;
 import static com.pedropathing.ivy.commands.Commands.waitUntil;
 import static com.pedropathing.ivy.groups.Groups.parallel;
 import static com.pedropathing.ivy.groups.Groups.sequential;
-import static com.pedropathing.ivy.pedro.PedroCommands.follow;
+// import static com.pedropathing.ivy.pedro.PedroCommands.follow;
 import static org.firstinspires.ftc.teamcode.core.RobotConstants.Gate.AUTO_SHOOT_MS;
 
-import com.pedropathing.follower.Follower;
-import com.pedropathing.ivy.CommandBuilder;
-import com.pedropathing.ivy.behaviors.EndCondition;
+// import com.pedropathing.follower.Follower;
+// import com.pedropathing.ivy.CommandBuilder;
+// import com.pedropathing.ivy.behaviors.EndCondition;
 import com.pedropathing.ivy.Command;
 import com.pedropathing.math.Pose;
 import com.pedropathing.math.Velocity;
@@ -21,7 +21,7 @@ import com.qualcomm.hardware.lynx.LynxModule;
 import com.qualcomm.robotcore.hardware.HardwareMap;
 
 import org.firstinspires.ftc.robotcore.external.Telemetry;
-import org.firstinspires.ftc.teamcode.subsystems.BallVision;
+// import org.firstinspires.ftc.teamcode.subsystems.BallVision;
 import org.firstinspires.ftc.teamcode.subsystems.Drivetrain;
 import org.firstinspires.ftc.teamcode.subsystems.Gate;
 import org.firstinspires.ftc.teamcode.subsystems.HiveVision;
@@ -33,7 +33,7 @@ import org.firstinspires.ftc.teamcode.subsystems.Subsystem;
 import org.firstinspires.ftc.teamcode.util.MatchLog;
 import org.psilynx.psikit.core.Logger;
 
-import java.util.ArrayList;
+// import java.util.ArrayList;
 import java.util.List;
 
 /**
@@ -48,7 +48,7 @@ public class Robot {
     public final Launcher launcher;
     public final Led led;
     public final HiveVision hiveVision;
-    public final BallVision ballVision;
+//     public final BallVision ballVision;
 
     /**
      * Aim and flywheel speed allow for the robot's motion (lead, AIM_LOOKAHEAD, the turret's tracking feedforward).
@@ -72,13 +72,14 @@ public class Robot {
         launcher = new Launcher(hardwareMap);
         led = new Led(hardwareMap, launcher);
         hiveVision = new HiveVision(hardwareMap); // off until an OpMode enables it
-        ballVision = new BallVision(hardwareMap, drivebase::getPose); // off until an OpMode enables it
+//         ballVision = new BallVision(hardwareMap, drivebase::getPose); // off until an OpMode enables it
         // The hive's tags correct the pose (RobotConstants.Localization); the Limelight turns with the turret
         hiveVision.fuseInto(drivebase.getLocalizer());
 
         // Hive vision first, so this loop aims at the cell it just read; ball vision after the drivetrain, so it has
         // this loop's pose; launcher before Led, so the light shows this loop's launcher state
-        subsystems = new Subsystem[]{hiveVision, drivebase, ballVision, intake, gate, matchloader, launcher, led};
+//         subsystems = new Subsystem[]{hiveVision, drivebase, ballVision, intake, gate, matchloader, launcher, led};
+        subsystems = new Subsystem[]{hiveVision, drivebase, intake, gate, matchloader, launcher, led}; // ARDUCAM DISABLED: no ballVision
     }
 
     // ---- Hive ----
@@ -162,56 +163,58 @@ public class Robot {
         );
     }
 
-    // ---- Pollen ----
+    // ARDUCAM DISABLED: chasePollen and driveTo (driveTo was only used by the chase test and Solo Carry, and needs
+    // PollenChase.roomToTurn and ballVision.half())
+//     // ---- Pollen ----
 
-    /**
-     * Intake pollen the ball camera sees until there are maxBalls more in the robot, nothing is in view, or timeoutS
-     * runs out (see {@link PollenChase}). Needs ballVision enabled during init.
-     */
-    public Command chasePollen(int maxBalls, double timeoutS) {
-        return new PollenChase(this, maxBalls, timeoutS).command();
-    }
+//     /**
+//      * Intake pollen the ball camera sees until there are maxBalls more in the robot, nothing is in view, or timeoutS
+//      * runs out (see {@link PollenChase}). Needs ballVision enabled during init.
+//      */
+//     public Command chasePollen(int maxBalls, double timeoutS) {
+//         return new PollenChase(this, maxBalls, timeoutS).command();
+//     }
 
-    // ---- Driving ----
+//     // ---- Driving ----
 
-    private static final double TURN_ROOM = Math.toRadians(30);
+//     private static final double TURN_ROOM = Math.toRadians(30);
 
-    /**
-     * A path leg that, cut short (a race or a deadline ends it), holds where the robot is: Pedro's follow command
-     * otherwise leaves the follower driving the path while whatever comes next starts.
-     */
-    private static Command holdIfCut(Follower follower, CommandBuilder leg) {
-        return leg.setEnd(end -> {
-            if (end == EndCondition.INTERRUPTED) follower.hold(follower.pose());
-        });
-    }
+//     /**
+//      * A path leg that, cut short (a race or a deadline ends it), holds where the robot is: Pedro's follow command
+//      * otherwise leaves the follower driving the path while whatever comes next starts.
+//      */
+//     private static Command holdIfCut(Follower follower, CommandBuilder leg) {
+//         return leg.setEnd(end -> {
+//             if (end == EndCondition.INTERRUPTED) follower.hold(follower.pose());
+//         });
+//     }
 
-    /**
-     * From wherever the robot is when this starts, in straight lines to target, around the flowers and the hive's
-     * feet in the way (FieldRoutes), turning to target's heading on the way. With a turn of more than TURN_ROOM to make
-     * and something too close to turn by (nose to a wall or a flower, say), it backs out straight to room first.
-     */
-    public Command driveTo(Pose target) {
-        return lazy(() -> {
-            Follower follower = drivebase.getFollower();
-            List<Command> legs = new ArrayList<>();
-            Pose from = follower.pose();
-            Pose room = PollenChase.roomToTurn(from, ballVision.half());
-            double turn = Math.abs(Math.atan2(Math.sin(target.heading() - from.heading()),
-                    Math.cos(target.heading() - from.heading())));
-            if (turn > TURN_ROOM && Math.hypot(room.x() - from.x(), room.y() - from.y()) > 1) {
-                legs.add(holdIfCut(follower, follow(follower, line(from, room).constant(from.heading()))));
-                from = room;
-            }
-            for (double[] p : FieldRoutes.between(from, target, ballVision.half())) {
-                Pose via = new Pose(p[0], p[1], target.heading());
-                legs.add(holdIfCut(follower, follow(follower, line(from, via).linear(from, via))));
-                from = via;
-            }
-            legs.add(holdIfCut(follower, follow(follower, line(from, target).linear(from, target))));
-            return sequential(legs.toArray(new Command[0]));
-        });
-    }
+//     /**
+//      * From wherever the robot is when this starts, in straight lines to target, around the flowers and the hive's
+//      * feet in the way (FieldRoutes), turning to target's heading on the way. With a turn of more than TURN_ROOM to make
+//      * and something too close to turn by (nose to a wall or a flower, say), it backs out straight to room first.
+//      */
+//     public Command driveTo(Pose target) {
+//         return lazy(() -> {
+//             Follower follower = drivebase.getFollower();
+//             List<Command> legs = new ArrayList<>();
+//             Pose from = follower.pose();
+//             Pose room = PollenChase.roomToTurn(from, ballVision.half());
+//             double turn = Math.abs(Math.atan2(Math.sin(target.heading() - from.heading()),
+//                     Math.cos(target.heading() - from.heading())));
+//             if (turn > TURN_ROOM && Math.hypot(room.x() - from.x(), room.y() - from.y()) > 1) {
+//                 legs.add(holdIfCut(follower, follow(follower, line(from, room).constant(from.heading()))));
+//                 from = room;
+//             }
+//             for (double[] p : FieldRoutes.between(from, target, ballVision.half())) {
+//                 Pose via = new Pose(p[0], p[1], target.heading());
+//                 legs.add(holdIfCut(follower, follow(follower, line(from, via).linear(from, via))));
+//                 from = via;
+//             }
+//             legs.add(holdIfCut(follower, follow(follower, line(from, target).linear(from, target))));
+//             return sequential(legs.toArray(new Command[0]));
+//         });
+//     }
 
     // ---- Localization ----
 
@@ -322,9 +325,10 @@ public class Robot {
         Logger.recordOutput("Matchloader/down", matchloader.isDown());
         Logger.recordOutput("Vision/available", hiveVision.isAvailable());
         Logger.recordOutput("Vision/locked", hiveVision.isLocked());
-        Logger.recordOutput("BallVision/balls", ballVision.getBalls().size());
-        // What the chase works from: the pipeline's time per frame, and how old the newest frame is (both ms)
-        Logger.recordOutput("BallVision/pipelineMs", ballVision.getPipelineMs());
-        Logger.recordOutput("BallVision/frameAgeMs", (System.nanoTime() / 1e9 - ballVision.getFrameTime()) * 1000);
+        // ARDUCAM DISABLED: ball vision logging
+//         Logger.recordOutput("BallVision/balls", ballVision.getBalls().size());
+//         // What the chase works from: the pipeline's time per frame, and how old the newest frame is (both ms)
+//         Logger.recordOutput("BallVision/pipelineMs", ballVision.getPipelineMs());
+//         Logger.recordOutput("BallVision/frameAgeMs", (System.nanoTime() / 1e9 - ballVision.getFrameTime()) * 1000);
     }
 }

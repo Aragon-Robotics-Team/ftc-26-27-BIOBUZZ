@@ -163,133 +163,134 @@ public class RobotConstants {
         public static double MAX_AGE_S = 0.3;
     }
 
-    /** Balls on the tiles from the goBILDA global shutter webcam by the intake (BallVision), and chasing pollen with it. */
-    public static class BallVision {
-        public static String WEBCAM_NAME = "webcam";
-        // The camera's MJPEG modes are 1280x800, 1280x720, 800x600 and 320x240; only 1280x800 is the whole sensor.
-        // Frames come in at CAPTURE size and are shrunk to FRAME size (same aspect) before the pipeline.
-        public static int CAPTURE_WIDTH = 1280;
-        public static int CAPTURE_HEIGHT = 800;
-        public static int FRAME_WIDTH = 640;
-        public static int FRAME_HEIGHT = 400;
-        // Manual exposure keeps motion blur down while driving; gain makes up the brightness.
-        // TODO: tune on the robot. 0 leaves the camera on auto exposure
-        public static double EXPOSURE_MS = 0;
-        public static int GAIN = 100;          // clamped to what the camera allows
+    // ARDUCAM DISABLED: the ball camera's constants (only the commented-out ball vision / pollen chase code used them)
+//     /** Balls on the tiles from the goBILDA global shutter webcam by the intake (BallVision), and chasing pollen with it. */
+//     public static class BallVision {
+//         public static String WEBCAM_NAME = "webcam";
+//         // The camera's MJPEG modes are 1280x800, 1280x720, 800x600 and 320x240; only 1280x800 is the whole sensor.
+//         // Frames come in at CAPTURE size and are shrunk to FRAME size (same aspect) before the pipeline.
+//         public static int CAPTURE_WIDTH = 1280;
+//         public static int CAPTURE_HEIGHT = 800;
+//         public static int FRAME_WIDTH = 640;
+//         public static int FRAME_HEIGHT = 400;
+//         // Manual exposure keeps motion blur down while driving; gain makes up the brightness.
+//         // TODO: tune on the robot. 0 leaves the camera on auto exposure
+//         public static double EXPOSURE_MS = 0;
+//         public static int GAIN = 100;          // clamped to what the camera allows
 
-        // ---- Lens ----
-        // Nominal horizontal field of view, used when CAMERA_MATRIX is null
-        public static double HORIZONTAL_FOV = Math.toRadians(70);
-        // goBILDA's factory calibration for this camera (3122-0004-0001, USB 0C45:0366, teamwebcamcalibrations.xml,
-        // 1280x800 entry), scaled to FRAME_WIDTH x HEIGHT. A camera_calib.json from biobuzz_detection's
-        // calibrate_camera.py goes here the same way. null = uncalibrated: HORIZONTAL_FOV, and frames aren't undistorted
-        public static int CALIBRATION_WIDTH = 1280;
-        public static int CALIBRATION_HEIGHT = 800;
-        public static double[] CAMERA_MATRIX = {908.758, 908.758, 696.345, 376.979}; // fx, fy, cx, cy
-        public static double[] DISTORTION = {0.0374901, -0.0506747, 0, 0, -0.00229137}; // k1, k2, p1, p2, k3
+//         // ---- Lens ----
+//         // Nominal horizontal field of view, used when CAMERA_MATRIX is null
+//         public static double HORIZONTAL_FOV = Math.toRadians(70);
+//         // goBILDA's factory calibration for this camera (3122-0004-0001, USB 0C45:0366, teamwebcamcalibrations.xml,
+//         // 1280x800 entry), scaled to FRAME_WIDTH x HEIGHT. A camera_calib.json from biobuzz_detection's
+//         // calibrate_camera.py goes here the same way. null = uncalibrated: HORIZONTAL_FOV, and frames aren't undistorted
+//         public static int CALIBRATION_WIDTH = 1280;
+//         public static int CALIBRATION_HEIGHT = 800;
+//         public static double[] CAMERA_MATRIX = {908.758, 908.758, 696.345, 376.979}; // fx, fy, cx, cy
+//         public static double[] DISTORTION = {0.0374901, -0.0506747, 0, 0, -0.00229137}; // k1, k2, p1, p2, k3
 
-        // ---- Mount ----
-        // On the printed mount (Part 36) at the front of the intake's right side (CAD "02 - Intake", Oct 27). The camera
-        // is tilted 22° down, then turned 5° in toward the center line about the vertical, so it looks 5° left of
-        // straight ahead, 22° down, and isn't rolled. Lens position from the robot center (between the wheels, on the
-        // tiles), inches: the front of the lens in goBILDA's camera CAD, 1 mm behind the case's front face. Rows run
-        // along the case's long side (landscape), image up toward the top of the robot.
-        public static double LENS_FORWARD = 6.17;
-        public static double LENS_LEFT = -4.96;
-        public static double LENS_HEIGHT = 8.93;
-        public static double YAW = Math.toRadians(5);   // + = turned left
-        public static double TILT = Math.toRadians(22); // below horizontal
-        public static double ROLL = 0;                  // + = the right side of the image is higher
+//         // ---- Mount ----
+//         // On the printed mount (Part 36) at the front of the intake's right side (CAD "02 - Intake", Oct 27). The camera
+//         // is tilted 22° down, then turned 5° in toward the center line about the vertical, so it looks 5° left of
+//         // straight ahead, 22° down, and isn't rolled. Lens position from the robot center (between the wheels, on the
+//         // tiles), inches: the front of the lens in goBILDA's camera CAD, 1 mm behind the case's front face. Rows run
+//         // along the case's long side (landscape), image up toward the top of the robot.
+//         public static double LENS_FORWARD = 6.17;
+//         public static double LENS_LEFT = -4.96;
+//         public static double LENS_HEIGHT = 8.93;
+//         public static double YAW = Math.toRadians(5);   // + = turned left
+//         public static double TILT = Math.toRadians(22); // below horizontal
+//         public static double ROLL = 0;                  // + = the right side of the image is higher
 
-        // ---- Pipeline ---- (BallPipeline; the rest of its settings are in BallPipeline.Settings)
-        // Same values as biobuzz_detection's ball_pipeline.py: change them there first and check with its evaluate.py.
-        // Hue windows, OpenCV H (0-179). Deliberately broad; the field-contrast check is what rejects the field.
-        public static int[][] POLLEN_HUE = {{12, 45}};
-        public static int[][] RED_NECTAR_HUE = {{0, 10}, {165, 179}}; // red wraps around 0
-        public static int[][] BLUE_NECTAR_HUE = {{88, 132}};
-        // A ball pixel's saturation has to be this many times the frame's median (the field's), clamped
-        public static double FIELD_CONTRAST_K = 4.5;
-        public static double FIELD_CONTRAST_MIN = 75;
-        public static double FIELD_CONTRAST_MAX = 130;
-        // Size gate: x the pixel diameter a ball should have where it is (from the mount above)
-        public static double SIZE_MARGIN_LO = 0.55;
-        public static double SIZE_MARGIN_HI = 1.60;
-        // Circle test, on the convex hull
-        public static double MIN_CIRCULARITY = 0.65;
-        public static double MIN_CIRCLE_FILL = 0.60;
-        // Recovering a ball merged with tape: share of directions its edge has to be round in, and how round
-        public static double MIN_ROUND_FRAC = 0.75;
-        public static double ROUND_TOL = 0.05;
-        // Straight-line rejection is among the slowest stages; off still rejects most straight clutter
-        public static boolean LINE_FILTER = true;
+//         // ---- Pipeline ---- (BallPipeline; the rest of its settings are in BallPipeline.Settings)
+//         // Same values as biobuzz_detection's ball_pipeline.py: change them there first and check with its evaluate.py.
+//         // Hue windows, OpenCV H (0-179). Deliberately broad; the field-contrast check is what rejects the field.
+//         public static int[][] POLLEN_HUE = {{12, 45}};
+//         public static int[][] RED_NECTAR_HUE = {{0, 10}, {165, 179}}; // red wraps around 0
+//         public static int[][] BLUE_NECTAR_HUE = {{88, 132}};
+//         // A ball pixel's saturation has to be this many times the frame's median (the field's), clamped
+//         public static double FIELD_CONTRAST_K = 4.5;
+//         public static double FIELD_CONTRAST_MIN = 75;
+//         public static double FIELD_CONTRAST_MAX = 130;
+//         // Size gate: x the pixel diameter a ball should have where it is (from the mount above)
+//         public static double SIZE_MARGIN_LO = 0.55;
+//         public static double SIZE_MARGIN_HI = 1.60;
+//         // Circle test, on the convex hull
+//         public static double MIN_CIRCULARITY = 0.65;
+//         public static double MIN_CIRCLE_FILL = 0.60;
+//         // Recovering a ball merged with tape: share of directions its edge has to be round in, and how round
+//         public static double MIN_ROUND_FRAC = 0.75;
+//         public static double ROUND_TOL = 0.05;
+//         // Straight-line rejection is among the slowest stages; off still rejects most straight clutter
+//         public static boolean LINE_FILTER = true;
 
-        // ---- Intake ---- (CAD)
-        public static double INTAKE_REACH = 7;      // inches from the robot center forward to the intake's mouth
-        public static double INTAKE_WIDTH = 10.1;   // inches between the intake's side plates, centered on the robot
+//         // ---- Intake ---- (CAD)
+//         public static double INTAKE_REACH = 7;      // inches from the robot center forward to the intake's mouth
+//         public static double INTAKE_WIDTH = 10.1;   // inches between the intake's side plates, centered on the robot
 
-        // ---- Target ----
-        public static double LOCK_GATE = 6;         // inches: a pollen this close to the target's last spot is the target
-        public static double LOCK_GATE_FRACTION = 0.2; // ...or this fraction of its distance, if more (far estimates are noisier)
-        public static double SMOOTHING = 0.5;       // weight of each new sighting in the target's position
-        // Which pollen to go for: distance plus TURN_COST inches per radian the intake has to turn to face it (90° = 19 in)
-        public static double TURN_COST = 12;
-        public static double SWITCH_MARGIN = 0.6;   // another pollen takes over when it costs under this x the target's cost
-        public static int SWITCH_FRAMES = 6;        // ...for this many frames in a row
-        // The camera can't see the last few inches before the mouth (with the CAD mount, 2-5 in). A target last seen
-        // within NEAR_MOUTH of the mouth, in front of it and touching the edge of the frame (within EDGE_MARGIN_PX),
-        // went into that blind spot rather than getting lost.
-        public static double NEAR_MOUTH = 12;
-        public static double EDGE_MARGIN_PX = 12;
+//         // ---- Target ----
+//         public static double LOCK_GATE = 6;         // inches: a pollen this close to the target's last spot is the target
+//         public static double LOCK_GATE_FRACTION = 0.2; // ...or this fraction of its distance, if more (far estimates are noisier)
+//         public static double SMOOTHING = 0.5;       // weight of each new sighting in the target's position
+//         // Which pollen to go for: distance plus TURN_COST inches per radian the intake has to turn to face it (90° = 19 in)
+//         public static double TURN_COST = 12;
+//         public static double SWITCH_MARGIN = 0.6;   // another pollen takes over when it costs under this x the target's cost
+//         public static int SWITCH_FRAMES = 6;        // ...for this many frames in a row
+//         // The camera can't see the last few inches before the mouth (with the CAD mount, 2-5 in). A target last seen
+//         // within NEAR_MOUTH of the mouth, in front of it and touching the edge of the frame (within EDGE_MARGIN_PX),
+//         // went into that blind spot rather than getting lost.
+//         public static double NEAR_MOUTH = 12;
+//         public static double EDGE_MARGIN_PX = 12;
 
-        // ---- Chase ----
-        // in/s (the drive tops out near 90). Was 30 / 22 near a ball; the path slows to its end at the ball anyway
-        public static double CHASE_MAX_SPEED = 50;
-        public static double NEAR_BALL_SPEED = 50;     // in/s within NEAR_BALL_DISTANCE of the ball: lower it if the intake knocks balls away
-        // Slow near a hive foot or flower column: on the stretch of a path where the robot's center comes within
-        // OBSTACLE_SLOW_DISTANCE of one (from its outside), starting OBSTACLE_BRAKE_LEAD inches before, to slow down in
-        public static double OBSTACLE_SPEED = 22;      // in/s
-        public static double OBSTACLE_SLOW_DISTANCE = 14; // inches: the robot's half length plus 6
-        public static double OBSTACLE_BRAKE_LEAD = 12;    // inches
-        public static double NEAR_BALL_DISTANCE = 24;  // inches, robot center to ball
-        public static double OVERSHOOT = 4;         // inches the mouth drives past the ball
-        public static double REPLAN_DISTANCE = 2;   // inches the target has to move before the path is redone
-        public static double REPLAN_FRACTION = 0.1; // ...or this fraction of the distance to it, if more (far estimates wobble)
-        public static double LOST_S = 0.5;          // a target out of view this long (not at the intake) is given up
-        public static double CONFIRM_S = 0.4;       // after driving over it, how long it has to stay gone to count
-        // With no pollen to chase the robot turns in place to look for more: left, the way the camera already looks
-        // rad/s. At 6 ms exposure a frame smears about 1° (under a pollen's width at 40 in), and a ball stays in the
-        // 70° view about 10 frames at 25 a second. TODO: tune on the robot, slower if frames blur
-        public static double SEARCH_TURN_RATE = Math.toRadians(180);
-        public static double SEARCH_TURN = Math.toRadians(360);     // turned this far without seeing pollen, the chase ends
-        // A search turns from a spot with room to turn (the robot's half diagonal plus KEEP_OUT_MARGIN clear of the
-        // walls, the hive's feet and the flowers), driving there first, for up to SEARCH_MOVE_S
-        public static double SEARCH_MOVE_S = 3;
-        // Giving up on a target, skipping it (and any pollen within SKIP_RADIUS of it) for SKIP_S: when the robot gets
-        // no closer for STUCK_S (moved under STUCK_DISTANCE and turned under STUCK_TURN), as against a wall, or when it
-        // has been within IN_REACH of the robot's center (the mouth's reach plus a bit) for IN_REACH_S without going in
-        public static double STUCK_S = 0.75;
-        public static double STUCK_DISTANCE = 1;
-        public static double STUCK_TURN = Math.toRadians(5);
-        public static double IN_REACH = 10;
-        public static double IN_REACH_S = 1.5;
-        public static double SKIP_RADIUS = 4;
-        public static double SKIP_S = 6;
-        // A target rolling faster than this (net, over MOVING_WINDOW_S) is waited for, not chased
-        public static double MOVING_SPEED = 10;     // in/s
-        public static double MOVING_WINDOW_S = 0.3;
-        // Turning faster than this, ball positions smear (the pose and the frame aren't from quite the same moment), so
-        // a still ball looks like it's rolling: it isn't judged then
-        public static double ROLLING_MAX_TURN = Math.toRadians(45); // rad/s
-        // How many to have before going to shoot: with MIN_LOAD picked up and no more pollen within NEARBY_DISTANCE of
-        // the robot, the chase ends (Chase And Shoot); with pollen that close it keeps going, up to the capacity
-        public static int MIN_LOAD = 2;
-        public static double NEARBY_DISTANCE = 36;  // inches, robot center to ball
-        // A ball within LINE_UP_DISTANCE of a wall, a hive foot or a flower column is approached square from its open
-        // side: first to LINE_UP_OUT out on that line (unless already within LINE_UP_TOLERANCE of it), then nose in
-        public static double LINE_UP_DISTANCE = 10;
-        public static double LINE_UP_OUT = 14;
-        public static double LINE_UP_TOLERANCE = 3;
-    }
+//         // ---- Chase ----
+//         // in/s (the drive tops out near 90). Was 30 / 22 near a ball; the path slows to its end at the ball anyway
+//         public static double CHASE_MAX_SPEED = 50;
+//         public static double NEAR_BALL_SPEED = 50;     // in/s within NEAR_BALL_DISTANCE of the ball: lower it if the intake knocks balls away
+//         // Slow near a hive foot or flower column: on the stretch of a path where the robot's center comes within
+//         // OBSTACLE_SLOW_DISTANCE of one (from its outside), starting OBSTACLE_BRAKE_LEAD inches before, to slow down in
+//         public static double OBSTACLE_SPEED = 22;      // in/s
+//         public static double OBSTACLE_SLOW_DISTANCE = 14; // inches: the robot's half length plus 6
+//         public static double OBSTACLE_BRAKE_LEAD = 12;    // inches
+//         public static double NEAR_BALL_DISTANCE = 24;  // inches, robot center to ball
+//         public static double OVERSHOOT = 4;         // inches the mouth drives past the ball
+//         public static double REPLAN_DISTANCE = 2;   // inches the target has to move before the path is redone
+//         public static double REPLAN_FRACTION = 0.1; // ...or this fraction of the distance to it, if more (far estimates wobble)
+//         public static double LOST_S = 0.5;          // a target out of view this long (not at the intake) is given up
+//         public static double CONFIRM_S = 0.4;       // after driving over it, how long it has to stay gone to count
+//         // With no pollen to chase the robot turns in place to look for more: left, the way the camera already looks
+//         // rad/s. At 6 ms exposure a frame smears about 1° (under a pollen's width at 40 in), and a ball stays in the
+//         // 70° view about 10 frames at 25 a second. TODO: tune on the robot, slower if frames blur
+//         public static double SEARCH_TURN_RATE = Math.toRadians(180);
+//         public static double SEARCH_TURN = Math.toRadians(360);     // turned this far without seeing pollen, the chase ends
+//         // A search turns from a spot with room to turn (the robot's half diagonal plus KEEP_OUT_MARGIN clear of the
+//         // walls, the hive's feet and the flowers), driving there first, for up to SEARCH_MOVE_S
+//         public static double SEARCH_MOVE_S = 3;
+//         // Giving up on a target, skipping it (and any pollen within SKIP_RADIUS of it) for SKIP_S: when the robot gets
+//         // no closer for STUCK_S (moved under STUCK_DISTANCE and turned under STUCK_TURN), as against a wall, or when it
+//         // has been within IN_REACH of the robot's center (the mouth's reach plus a bit) for IN_REACH_S without going in
+//         public static double STUCK_S = 0.75;
+//         public static double STUCK_DISTANCE = 1;
+//         public static double STUCK_TURN = Math.toRadians(5);
+//         public static double IN_REACH = 10;
+//         public static double IN_REACH_S = 1.5;
+//         public static double SKIP_RADIUS = 4;
+//         public static double SKIP_S = 6;
+//         // A target rolling faster than this (net, over MOVING_WINDOW_S) is waited for, not chased
+//         public static double MOVING_SPEED = 10;     // in/s
+//         public static double MOVING_WINDOW_S = 0.3;
+//         // Turning faster than this, ball positions smear (the pose and the frame aren't from quite the same moment), so
+//         // a still ball looks like it's rolling: it isn't judged then
+//         public static double ROLLING_MAX_TURN = Math.toRadians(45); // rad/s
+//         // How many to have before going to shoot: with MIN_LOAD picked up and no more pollen within NEARBY_DISTANCE of
+//         // the robot, the chase ends (Chase And Shoot); with pollen that close it keeps going, up to the capacity
+//         public static int MIN_LOAD = 2;
+//         public static double NEARBY_DISTANCE = 36;  // inches, robot center to ball
+//         // A ball within LINE_UP_DISTANCE of a wall, a hive foot or a flower column is approached square from its open
+//         // side: first to LINE_UP_OUT out on that line (unless already within LINE_UP_TOLERANCE of it), then nose in
+//         public static double LINE_UP_DISTANCE = 10;
+//         public static double LINE_UP_OUT = 14;
+//         public static double LINE_UP_TOLERANCE = 3;
+//     }
 
     public static class Launcher {
         public static String FLYWHEEL_MOTOR_NAME = "flywheel";

@@ -23,7 +23,7 @@ public enum Routines {
 //    ONE_CYCLE_FLOWER_PARK(OneCycleFlowerPark.class),
 //    TWO_CYCLE_FLOWER_PARK(TwoCycleFlowerPark.class),
 //    CYCLE_GARDEN_PARK(CycleGardenPark.class),
-    SOLO_CARRY(SoloCarry.class),
+//    SOLO_CARRY(SoloCarry.class), // ARDUCAM DISABLED: chases pollen with the ball camera
     UNOBTRUSIVE_PARK(UnobtrusivePark.class);
 //    EXAMPLE(ExampleRoutine.class);
 
