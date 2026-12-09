@@ -59,8 +59,8 @@ public class RobotConstants {
     public static class Gate {
         public static String SERVO_NAME = "gate";
 
-        public static double CLOSED_POSITION = 0.25;
-        public static double OPEN_POSITION = 0.4;
+        public static double CLOSED_POSITION = 0.21;
+        public static double OPEN_POSITION = 0.56;
         public static double AUTO_SHOOT_MS = 2000; // how long Auto holds the gate open to empty the robot
     }
 
