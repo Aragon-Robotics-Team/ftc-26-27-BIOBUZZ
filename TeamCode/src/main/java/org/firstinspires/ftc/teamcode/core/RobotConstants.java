@@ -78,7 +78,7 @@ public class RobotConstants {
         public static boolean RIGHT_REVERSED = true; // mirrored
         // Added to the right servo's position so both sides reach the same angle: the horns' spline teeth rarely line
         // up exactly, and a mismatch twists the bar and stalls both servos. TODO: set with the Matchloader Tuner
-        public static double RIGHT_TRIM = 0;
+        public static double RIGHT_TRIM = 0.33;
 
         public static double UP_POSITION = 0.25;  // TODO: tune with the Matchloader Tuner
         public static double DOWN_POSITION = 0.6; // TODO: tune with the Matchloader Tuner
@@ -366,12 +366,12 @@ public class RobotConstants {
         public static double TURRET_OFFSET_Y = 0;
         // Starting points for the CR servos, NOT tuned: the old values were for the geared motor, about 4x faster.
         // Run the Turret Auto Tuner, then check in the Turret Tuner. TODO: tune
-        public static double TURRET_KP = 2.0;         // power per radian of error
+        public static double TURRET_KP = 0.5378;         // power per radian of error
         public static double TURRET_KI = 0;           // power per radian-second
-        public static double TURRET_KD = 0.05;        // power per radian/sec of speed error
+        public static double TURRET_KD = 0.0759;        // power per radian/sec of speed error
         // Static friction: added toward the target, so small errors still move the turret. CR servos have a small
         // deadband around 0 power, so this matters more than it did with the motor. TODO: from the Turret Auto Tuner
-        public static double TURRET_KS = 0.04;
+        public static double TURRET_KS = 0.0856;
         public static double TURRET_KS_DEADBAND = Math.toRadians(0.5); // no kS this close, so it doesn't buzz on target
         public static double TURRET_MAX_POWER = 1.0;
         public static double TURRET_ANGLE_TOLERANCE = Math.toRadians(1); // when not aiming with ShotSolver
@@ -407,7 +407,7 @@ public class RobotConstants {
         public static double HOOD_MAX_ANGLE = Math.toRadians(40);
         // How fast the hood turns (rad/s of hood): about the Axon's ~550°/s through the 6.7:1 gearing. The code can't see
         // the servo's position, so it estimates it from this to know when the hood has got there. TODO: measure
-        public static double HOOD_SPEED = Math.toRadians(80);
+        public static double HOOD_SPEED = Math.toRadians(142.85714);
         public static double HOOD_ANGLE_TOLERANCE = Math.toRadians(1); // when not aiming with ShotSolver
         // Where the ball leaves, from the CAD: the ball's center rides on a circle of BALL_PATH_RADIUS around the
         // flywheel axle (between the 72 mm wheel and the hood), and leaves where the hood ends. The axle is

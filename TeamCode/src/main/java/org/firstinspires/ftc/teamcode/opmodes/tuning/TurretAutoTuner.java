@@ -40,7 +40,7 @@ public class TurretAutoTuner extends LinearOpMode {
     public static double PAUSE_S = 0.5;             // hold before the next step
     public static double MAX_OVERSHOOT_DEG = 1;
     public static double TOLERANCE_DEG = 1;         // close enough to count as on target
-    public static double P_START = 0.5, P_GROWTH = 1.4;
+    public static double P_START = 0.1, P_GROWTH = 1.4;
     public static double D_START = 0.01, D_GROWTH = 1.5, D_MAX = 0.3;
     public static double I_START = 2, I_GROWTH = 1.6, I_MAX = 60;
     public static double SHAKE_POWER = 0.1;         // power reversals bigger than this while holding count as shaking
