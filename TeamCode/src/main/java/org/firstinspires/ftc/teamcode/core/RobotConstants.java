@@ -354,7 +354,7 @@ public class RobotConstants {
         public static boolean TURRET_ENCODER_REVERSED = false;   // TODO: check on the robot
         // The encoder's reading (degrees, 0-360) with the turret facing straight forward. Face it forward and read
         // "Encoder raw (deg)" in the Turret Tuner. TODO: set on the robot
-        public static double TURRET_ENCODER_ZERO = 0;
+        public static double TURRET_ENCODER_ZERO = 1.5272727;
         // Soft limits, 3° inside the hard stops (Dec 7): from straight forward (the Limelight facing the intake's front
         // bar) the turret can turn 180° right (clockwise, negative) and 135° left (counter-clockwise, positive).
         // Targets between them, behind the robot on the left, park on the nearer limit (TurretLimits)
