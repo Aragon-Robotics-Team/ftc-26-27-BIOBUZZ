@@ -64,10 +64,11 @@ public class Auto extends OpMode {
         if (gamepad1.dpadUpWasPressed()) index = (index + routines.size() - 1) % routines.size();
         selected = routines.get(index);
         AutoRoutine routine = selected.create(robot, MatchState.alliance);
-        if (routine.usesBallVision()) {
-            robot.ballVision.enable(false); // the camera takes a moment to open
-            robot.ballVision.prepare();
-        } else robot.ballVision.stop(); // opened scrolling past one that does: its pipeline would eat loop time
+        // ARDUCAM DISABLED: no ball camera to open for the routine
+//         if (routine.usesBallVision()) {
+//             robot.ballVision.enable(false); // the camera takes a moment to open
+//             robot.ballVision.prepare();
+//         } else robot.ballVision.stop(); // opened scrolling past one that does: its pipeline would eat loop time
 
         telemetry.addData("Routine", "%s   (%d/%d, dpad ↑↓)", bold(selected.toString()), index + 1, routines.size());
         Pose start = routine.startPose();

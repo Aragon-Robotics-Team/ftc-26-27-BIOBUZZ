@@ -51,8 +51,9 @@ public class FieldPoses {
     public final Pose rightLaunch, leftLaunch;
     /** Back against the alliance wall on the second tile from the audience wall (A2), facing the field. */
     public final Pose allianceWallStart;
-    /** Out from our garden corner, the ball camera on the garden's row of pollen. */
-    public final Pose gardenLook;
+    // ARDUCAM DISABLED: only Solo Carry looked from here
+//     /** Out from our garden corner, the ball camera on the garden's row of pollen. */
+//     public final Pose gardenLook;
 
     /**
      * Knock out the balls from flowers
@@ -100,9 +101,9 @@ public class FieldPoses {
         flowerShoot = poseFactory.of(56, 121, 95);
         rightLaunch = poseFactory.of(56, 20.219975, 90);
         leftLaunch = poseFactory.of(56, 144 - 20.219975, -90);
-        // The camera looks 20° left of the intake (RobotConstants.BallVision.YAW): heading = where to look - 20°
+//         // The camera looks 20° left of the intake (RobotConstants.BallVision.YAW): heading = where to look - 20°
         allianceWallStart = poseFactory.of(RobotConstants.Field.WALL + RobotConstants.Field.ROBOT_LENGTH / 2, 36, 0);
-        gardenLook = poseFactory.of(30, 16, 190);
+//         gardenLook = poseFactory.of(30, 16, 190);
         redLeftFlowerApproach = poseFactory.of(23,60.8,180);
         redLeftFlowerIn = poseFactory.of(12.1, 60.2, 180);
         redLeftFlowerOut = poseFactory.of(12.1, 62.2, 180);
