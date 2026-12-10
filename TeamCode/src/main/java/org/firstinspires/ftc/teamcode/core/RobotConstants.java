@@ -406,7 +406,7 @@ public class RobotConstants {
         public static double HOOD_MIN_POSITION = 0.865;
         public static double HOOD_MAX_POSITION = 0.385;
         public static double HOOD_MIN_ANGLE = Math.toRadians(15);
-        public static double HOOD_MAX_ANGLE = Math.toRadians(40);
+        public static double HOOD_MAX_ANGLE = Math.toRadians(35);
         // How fast the hood turns (rad/s of hood): about the Axon's ~550°/s through the 6.7:1 gearing. The code can't see
         // the servo's position, so it estimates it from this to know when the hood has got there. TODO: measure
         public static double HOOD_SPEED = Math.toRadians(142.85714);
