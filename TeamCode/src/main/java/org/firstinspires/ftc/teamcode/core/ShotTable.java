@@ -1,6 +1,8 @@
 package org.firstinspires.ftc.teamcode.core;
 
 import static org.firstinspires.ftc.teamcode.core.RobotConstants.Launcher.FLYWHEEL_MAX_VELOCITY;
+import static org.firstinspires.ftc.teamcode.core.RobotConstants.Launcher.HOOD_MAX_ANGLE;
+import static org.firstinspires.ftc.teamcode.core.RobotConstants.Launcher.HOOD_MIN_ANGLE;
 import static org.firstinspires.ftc.teamcode.core.RobotConstants.Launcher.SHOT_TABLE_EXTRAPOLATE;
 import static org.firstinspires.ftc.teamcode.core.RobotConstants.Launcher.SHOT_TABLE_MERGE;
 
@@ -23,9 +25,14 @@ import java.util.List;
 import java.util.Locale;
 
 /**
- * Flywheel speed by distance, measured on the real robot: each entry is a spot where standing shots went through
- * the middle of the opening at that flywheel speed. Speeds between entries are interpolated in a straight line.
- * Filled by the Shot Table Calibration OpMode.
+ * Flywheel speed and hood angle by distance, measured on the real robot: each entry is a spot where standing shots
+ * went through the middle of the opening with that flywheel speed and hood angle (hood travel, HOOD_MIN_ANGLE to
+ * HOOD_MAX_ANGLE, not the launch angle). Both are interpolated in a straight line between entries, as a pair: they're
+ * only right together. Filled by the Shot Table Calibration OpMode.
+ *
+ * <p>Rows saved before the hood column was added (no 8th field) are read with the hood at HOOD_MAX_ANGLE: from Dec 4
+ * the old code held the hood at its top for every shot it calibrated. Older rows than that are from the fixed-hood
+ * launcher and should be re-measured.
  *
  * <p>Where the entries come from: /sdcard/FIRST/data/shot_table.csv on the robot (written by the calibration
  * OpMode, so it survives restarts and redeploys), or, if the robot has no such file, the repo's copy,
@@ -39,18 +46,23 @@ import java.util.Locale;
  * {@code Launcher.distanceTo} measures it. Static, so the calibration OpMode's changes reach the Launcher at once.
  */
 public final class ShotTable {
-    /** One measured spot. The pose, alliance and cell are kept for the record; only distance and velocity are used. */
+    /**
+     * One measured spot. The pose, alliance and cell are kept for the record; only distance, velocity and hood are
+     * used.
+     */
     public static class Entry {
         public final double distance; // in, turret pivot to the opening's center
         public final double velocity; // flywheel ticks/sec
+        public final double hood;     // hood angle, radians (hood travel)
         public final double x, y, heading; // robot pose when saved (inches, radians)
         public final String alliance;
         public final String hive;
 
-        public Entry(double distance, double velocity, double x, double y, double heading, String alliance,
-                     String hive) {
+        public Entry(double distance, double velocity, double hood, double x, double y, double heading,
+                     String alliance, String hive) {
             this.distance = distance;
             this.velocity = velocity;
+            this.hood = hood;
             this.x = x;
             this.y = y;
             this.heading = heading;
@@ -58,8 +70,8 @@ public final class ShotTable {
             this.hive = hive;
         }
 
-        public Entry(double distance, double velocity) {
-            this(distance, velocity, Double.NaN, Double.NaN, Double.NaN, "", "");
+        public Entry(double distance, double velocity, double hood) {
+            this(distance, velocity, hood, Double.NaN, Double.NaN, Double.NaN, "", "");
         }
 
         public Pose pose() {
@@ -69,7 +81,8 @@ public final class ShotTable {
 
     /** The file's name, on the robot and in the repo's assets. */
     public static final String FILE_NAME = "shot_table.csv";
-    private static final String HEADER = "distance_in,velocity_ticks_per_s,x,y,heading_deg,alliance,hive";
+    // hood_deg last, so rows from before it was added still read
+    private static final String HEADER = "distance_in,velocity_ticks_per_s,x,y,heading_deg,alliance,hive,hood_deg";
 
     private static List<Entry> entries = null; // sorted by distance; null until loaded
     private static String source = "";
@@ -96,6 +109,11 @@ public final class ShotTable {
         return velocityAt(entries(), distance);
     }
 
+    /** Hood angle (radians) for this distance, interpolated like {@link #velocityAt}, kept to the hood's range. */
+    public static double hoodAt(double distance) {
+        return hoodAt(entries(), distance);
+    }
+
     static boolean covers(List<Entry> table, double distance) {
         if (table.isEmpty()) return false;
         return distance >= table.get(0).distance - SHOT_TABLE_EXTRAPOLATE
@@ -103,23 +121,33 @@ public final class ShotTable {
     }
 
     static double velocityAt(List<Entry> table, double distance) {
-        List<double[]> curve = curve(table);
+        double velocity = interpolate(curve(table), distance, 1);
+        return Double.isNaN(velocity) ? velocity : Math.max(0, Math.min(velocity, FLYWHEEL_MAX_VELOCITY));
+    }
+
+    static double hoodAt(List<Entry> table, double distance) {
+        double hood = interpolate(curve(table), distance, 2);
+        return Double.isNaN(hood) ? hood : Math.max(HOOD_MIN_ANGLE, Math.min(hood, HOOD_MAX_ANGLE));
+    }
+
+    /** Column `column` of the curve at this distance: straight line between the points either side. NaN if empty. */
+    private static double interpolate(List<double[]> curve, double distance, int column) {
         int n = curve.size();
         if (n == 0) return Double.NaN;
-        if (n == 1) return Math.min(curve.get(0)[1], FLYWHEEL_MAX_VELOCITY);
+        if (n == 1) return curve.get(0)[column];
         // The segment that holds this distance, or the end segment past either end
         int i = 1;
         while (i < n - 1 && distance > curve.get(i)[0]) i++;
         double[] a = curve.get(i - 1), b = curve.get(i);
         double span = b[0] - a[0];
-        double velocity = span < 1e-6 ? (a[1] + b[1]) / 2 : a[1] + (distance - a[0]) / span * (b[1] - a[1]);
-        return Math.max(0, Math.min(velocity, FLYWHEEL_MAX_VELOCITY));
+        return span < 1e-6 ? (a[column] + b[column]) / 2
+                : a[column] + (distance - a[0]) / span * (b[column] - a[column]);
     }
 
     /**
-     * The points the lookup interpolates between, {distance, ticks/sec}, nearest first: entries within
-     * SHOT_TABLE_MERGE of the first in a run are averaged into one point. Several saves at about the same distance
-     * so average out each other's noise, instead of making the speed zig-zag between them.
+     * The points the lookup interpolates between, {distance, ticks/sec, hood radians, count}, nearest first: entries
+     * within SHOT_TABLE_MERGE of the first in a run are averaged into one point. Several saves at about the same
+     * distance so average out each other's noise, instead of making the speed zig-zag between them.
      */
     public static List<double[]> getCurve() {
         return curve(entries());
@@ -130,15 +158,16 @@ public final class ShotTable {
         int i = 0;
         while (i < table.size()) {
             double start = table.get(i).distance;
-            double distanceSum = 0, velocitySum = 0;
+            double distanceSum = 0, velocitySum = 0, hoodSum = 0;
             int count = 0;
             while (i < table.size() && table.get(i).distance - start <= SHOT_TABLE_MERGE) {
                 distanceSum += table.get(i).distance;
                 velocitySum += table.get(i).velocity;
+                hoodSum += table.get(i).hood;
                 count++;
                 i++;
             }
-            points.add(new double[] {distanceSum / count, velocitySum / count, count});
+            points.add(new double[] {distanceSum / count, velocitySum / count, hoodSum / count, count});
         }
         return points;
     }
@@ -273,15 +302,18 @@ public final class ShotTable {
             double heading = parts.length > 4 ? Math.toRadians(parseOrNaN(parts[4])) : Double.NaN;
             String alliance = parts.length > 5 ? parts[5] : "";
             String hive = parts.length > 6 ? parts[6] : "";
-            return new Entry(distance, velocity, x, y, heading, alliance, hive);
+            // No hood column: saved with the hood at its top (see the class comment)
+            double hood = parts.length > 7 && !parts[7].isEmpty()
+                    ? Math.toRadians(Double.parseDouble(parts[7])) : HOOD_MAX_ANGLE;
+            return new Entry(distance, velocity, hood, x, y, heading, alliance, hive);
         } catch (NumberFormatException e) {
             return null; // the header, or a hand-edit gone wrong
         }
     }
 
     static String format(Entry e) {
-        return String.format(Locale.US, "%.2f,%.1f,%.2f,%.2f,%.1f,%s,%s", e.distance, e.velocity, e.x, e.y,
-                Math.toDegrees(e.heading), e.alliance, e.hive);
+        return String.format(Locale.US, "%.2f,%.1f,%.2f,%.2f,%.1f,%s,%s,%.2f", e.distance, e.velocity, e.x, e.y,
+                Math.toDegrees(e.heading), e.alliance, e.hive, Math.toDegrees(e.hood));
     }
 
     private static double parseOrNaN(String s) {

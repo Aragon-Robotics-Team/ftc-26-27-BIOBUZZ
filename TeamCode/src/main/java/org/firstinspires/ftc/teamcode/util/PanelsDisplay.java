@@ -13,7 +13,7 @@ import com.pedropathing.math.Pose;
 import com.pedropathing.math.Vector2D;
 import com.pedropathing.paths.PathSegment;
 
-import org.firstinspires.ftc.teamcode.core.ShotSolver;
+import org.firstinspires.ftc.teamcode.core.ShotPlanner;
 
 import org.firstinspires.ftc.teamcode.core.Robot;
 import org.firstinspires.ftc.teamcode.subsystems.Launcher;
@@ -49,7 +49,7 @@ public class PanelsDisplay {
         drawField(robot);
     }
 
-    /** Only the Field tab, for OpModes that send their own Panels telemetry (e.g. Shot Calibration). Once per loop. */
+    /** Only the Field tab, for OpModes that send their own Panels telemetry (e.g. Shot Table Calibration). Once per loop. */
     public void drawField(Robot robot) {
         if (field.getShouldUpdateCanvas()) {
             draw(robot.drivebase.getFollower(), robot.drivebase.getPose(), robot.launcher, robot.hiveTarget());
@@ -83,7 +83,7 @@ public class PanelsDisplay {
         field.setStyle(PanelsField.INSTANCE.getTRANSPARENT(), "gold", 0.75);
         field.moveCursor(target.x(), target.y());
         field.circle(3);
-        Pose pivot = ShotSolver.turretPivot(pose);
+        Pose pivot = ShotPlanner.turretPivot(pose);
         double reach = Math.hypot(target.x() - pivot.x(), target.y() - pivot.y());
         aimLine(pivot, reach, pose.heading() + launcher.getTurretTargetAngle(), "gray");
         aimLine(pivot, reach, pose.heading() + launcher.getTurretAngle(), "orange");

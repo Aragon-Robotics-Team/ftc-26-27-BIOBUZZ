@@ -55,7 +55,7 @@ public class HoodTuner extends OpMode {
         panels.addLine("Dpad ±0.01, bumpers ±0.002");
         panels.addLine("Square save MIN, circle save MAX, cross go MIN, triangle go MAX");
         panels.addData("Servo position", String.format("%.3f", position));
-        panels.addData("Launch angle, from the design (deg)", String.format("%.1f", Math.toDegrees(Launcher.hoodAngleAt(position))));
+        panels.addData("Hood angle (deg)", String.format("%.1f", Math.toDegrees(Launcher.hoodAngleAt(position))));
         panels.addData("HOOD_MIN_POSITION", String.format("%.3f  (%.1f deg)",
                 RobotConstants.Launcher.HOOD_MIN_POSITION, Math.toDegrees(RobotConstants.Launcher.HOOD_MIN_ANGLE)));
         panels.addData("HOOD_MAX_POSITION", String.format("%.3f  (%.1f deg)",

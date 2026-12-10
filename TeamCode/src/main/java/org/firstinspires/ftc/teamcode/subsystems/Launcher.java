@@ -20,8 +20,8 @@ import com.qualcomm.robotcore.util.ElapsedTime;
 import com.qualcomm.robotcore.util.Range;
 
 import org.firstinspires.ftc.robotcore.external.Telemetry;
-import org.firstinspires.ftc.teamcode.core.ShotSolver;
-import org.firstinspires.ftc.teamcode.core.ShotSolver.Shot;
+import org.firstinspires.ftc.teamcode.core.ShotPlanner;
+import org.firstinspires.ftc.teamcode.core.ShotPlanner.Shot;
 import org.firstinspires.ftc.teamcode.core.ShotTable;
 
 import java.util.function.DoubleSupplier;
@@ -34,16 +34,10 @@ import java.util.function.Supplier;
  * ({@link TurretEncoder} counts its wraps), plus a velocity feedforward so it can track a target while the robot moves.
  * The hood is a positional servo; the code estimates where it has got to from HOOD_SPEED.
  * <p>
- * Aiming simulates every shot ({@link ShotSolver}). The flywheel's target speed is the plan: the speed for a shot with
- * the hood at the planned angle for the distance (from the measured {@link ShotTable} instead, when it has entries and
- * USE_SHOT_TABLE is on). The flywheel allows for at most FLYWHEEL_MOVE_LIMIT of the robot's speed: it can't brake, so
- * it shouldn't spin up for a fast drive that ends in a standing shot. With HOOD_COMPENSATION the hood and turret are
- * then solved every loop from the flywheel's measured speed and the robot's full motion, so the hood makes up for the
- * flywheel dropping after a ball and for driving toward or away from the hive. Without it (or with the shot table)
- * the hood holds the planned angle and the turret follows the plan.
- * "Ready" means the turret and hood are within the error the shot can take, and the ball's speed is right: with hood
- * compensation, some hood angle in range gets it in at the flywheel's measured speed; without, the flywheel is at
- * its target.
+ * Shooting: {@link ShotPlanner} plans the flywheel speed and hood angle together, as a pair from the measured
+ * {@link ShotTable}, and the turret's aim (leading the target while the robot moves). The hood always goes with the
+ * flywheel's speed: while a flywheel command runs, the hood takes the angle from that command's plan.
+ * "Ready" means there's a shot from here, the flywheel is at speed, and the turret and hood are on target.
  * Flywheel commands require the flywheel motor, and aiming requires the turret and hood, so aiming and spinning up can
  * run at the same time. The gate and intake do the actual feeding (see Robot).
  */
@@ -51,9 +45,9 @@ public class Launcher implements Subsystem {
     /** What the launcher is waiting on. The LED shows this. */
     public enum Status {
         OFF,         // flywheel off
-        NO_SHOT,     // no flywheel speed reaches the target from here
-        SPINNING_UP, // flywheel not at speed yet (or, with hood compensation, too far off for the hood to make up)
-        AIMING,      // ball speed fine, turret or hood not on target yet
+        NO_SHOT,     // out of the shot table's range from here
+        SPINNING_UP, // flywheel not at speed yet
+        AIMING,      // flywheel at speed, turret or hood not on target yet
         READY
     }
 
@@ -84,7 +78,7 @@ public class Launcher implements Subsystem {
     private double turretPower = 0;
 
     // ---- Hood ----
-    private double hoodTarget = (HOOD_MIN_ANGLE + HOOD_MAX_ANGLE) / 2; // launch angle commanded
+    private double hoodTarget = (HOOD_MIN_ANGLE + HOOD_MAX_ANGLE) / 2; // hood angle commanded (hood travel)
     private double hoodEstimate = hoodTarget; // where the servo has probably got to, from HOOD_SPEED
     private double hoodPositionSent = Double.NaN;
     private final ElapsedTime hoodTimer = new ElapsedTime();
@@ -99,22 +93,15 @@ public class Launcher implements Subsystem {
     private double lastTurretAngle = 0;
     private double turretVelocity = 0; // rad/s, measured
 
-    private final ShotSolver shotSolver = new ShotSolver();
-    // The flywheel's own solver while the robot is faster than FLYWHEEL_MOVE_LIMIT (a different shot from the turret's)
-    private final ShotSolver limitedSolver = new ShotSolver();
-    // The shots the flywheel and turret plan, while enableFlywheel() / aimAt() run
+    // One planner per command: they can aim at different targets (the flywheel at the odometry cell, the turret at the
+    // Limelight-corrected one), and each holds its own last in-range setting
+    private final ShotPlanner flywheelPlanner = new ShotPlanner();
+    private final ShotPlanner aimPlanner = new ShotPlanner();
+    // The flywheel's shot while enableFlywheel() runs, and the turret's while aimAt() runs; null otherwise
     private Shot flywheelShot = null;
-    private Shot turretShot = null;
-    // The hood compensation's shot (from the measured flywheel speed), while aimAt() runs with it on
-    private Shot hoodShot = null;
-    // While enableFlywheel() runs with the shot table: the distance it looked up and the speed it gave (before nudge)
-    private boolean usingTable = false;
-    private double tableDistance = 0;
-    private double tableVelocity = 0;
-    // The shot needs more than FLYWHEEL_SPEED_CAP: there's no shot, and the flywheel holds lastInRange instead
-    private boolean overCap = false;
-    // The last flywheel speed (before the nudge) for a shot within the cap, NaN before the first
-    private double lastInRange = Double.NaN;
+    private Shot aimShot = null;
+    // The hood angle holdShot() gives, while it runs; NaN otherwise
+    private double heldHood = Double.NaN;
 
     public Launcher(HardwareMap hardwareMap) {
         flywheel = hardwareMap.get(DcMotorEx.class, FLYWHEEL_MOTOR_NAME);
@@ -141,78 +128,28 @@ public class Launcher implements Subsystem {
     // ---- Flywheel commands ----
 
     /**
-     * Keep the flywheel at the speed the simulated shot at the target needs, plus the operator's nudge.
-     * Runs until {@link #idle()}.
+     * Keep the flywheel at the speed {@link ShotPlanner} plans for a shot at the target, plus the operator's nudge.
+     * While aimAt() runs, the hood takes this plan's angle, so speed and hood stay a pair. Runs until {@link #idle()}.
      *
-     * @param target center of a hive cell's opening, heading pointing out of it
+     * @param target center of a hive cell's opening
      */
     public Command enableFlywheel(Supplier<Pose> robotPose, Supplier<Velocity> robotVelocity, Supplier<Pose> target) {
         return infinite(() -> {
-            Pose pose = robotPose.get();
-            Velocity actual = robotVelocity.get();
-            Velocity velocity = limitForFlywheel(actual);
-            Pose goal = target.get();
-            // Under the limit it's the turret's shot, and the solver solves it once for both
-            flywheelShot = (velocity == actual ? shotSolver : limitedSolver).solve(pose, velocity, goal);
-            usingTable = USE_SHOT_TABLE && !ShotTable.isEmpty();
-            if (usingTable) {
-                tableDistance = tableDistance(pose, velocity, goal, flywheelShot);
-                tableVelocity = ShotTable.velocityAt(tableDistance);
-                targetVelocity = tableVelocity + velocityNudge;
-            } else {
-                targetVelocity = flywheelShot.flywheelVelocity + velocityNudge;
-            }
-            // Too far to score: hold a shooting speed rather than spin up for it, so stopping to shoot doesn't wait
-            // for the flywheel to coast back down (it can't brake)
-            overCap = targetVelocity > FLYWHEEL_SPEED_CAP;
-            if (overCap) {
-                double hold = Double.isNaN(lastInRange) ? FLYWHEEL_OUT_OF_RANGE_VELOCITY : lastInRange;
-                targetVelocity = Math.min(hold + velocityNudge, FLYWHEEL_SPEED_CAP);
-            } else {
-                lastInRange = targetVelocity - velocityNudge;
-            }
-        }).setEnd(end -> {
-            flywheelShot = null;
-            usingTable = false;
-            overCap = false;
-        }).requiring(flywheel);
+            flywheelShot = flywheelPlanner.plan(robotPose.get(), robotVelocity.get(), target.get());
+            targetVelocity = flywheelShot.flywheelVelocity + velocityNudge;
+        }).setEnd(end -> flywheelShot = null).requiring(flywheel);
     }
 
     /**
-     * Hold whatever speed the supplier gives (ticks/sec), no nudge. For the Shot Table Calibration, where the
-     * operator sets the speed by hand. Runs until {@link #idle()}.
+     * Hold whatever flywheel speed (ticks/sec, no nudge) and hood angle (radians) the suppliers give: for the Shot
+     * Table Calibration, where the operator sets both by hand. The hood follows while aimAt() runs. Runs until
+     * {@link #idle()}.
      */
-    public Command holdVelocity(DoubleSupplier velocity) {
-        return infinite(() -> targetVelocity = velocity.getAsDouble()).requiring(flywheel);
-    }
-
-    /** The robot's velocity slowed to FLYWHEEL_MOVE_LIMIT (the same object if it's already under). */
-    private static Velocity limitForFlywheel(Velocity velocity) {
-        double speed = Math.hypot(velocity.vx, velocity.vy);
-        double limit = Math.max(0, FLYWHEEL_MOVE_LIMIT);
-        if (speed <= limit) return velocity;
-        double scale = limit / speed;
-        return new Velocity(velocity.vx * scale, velocity.vy * scale, velocity.omega);
-    }
-
-    /**
-     * The distance to look up in the shot table. The table is for standing shots, so a moving robot looks up the
-     * distance from where the ball's inherited motion would carry the turret by the time the ball arrives (the
-     * "virtual target"): driving toward the hive needs a shorter shot, away a longer one. Taken from the same
-     * look-ahead pose the solver aims from. Standing still, it's just {@link #distanceTo}.
-     */
-    private double tableDistance(Pose pose, Velocity velocity, Pose target, Shot shot) {
-        Pose ahead = new Pose(
-                pose.x() + velocity.vx * AIM_LOOKAHEAD,
-                pose.y() + velocity.vy * AIM_LOOKAHEAD,
-                pose.heading() + velocity.omega * AIM_LOOKAHEAD);
-        Pose pivot = ShotSolver.turretPivot(ahead);
-        double x = pivot.x(), y = pivot.y();
-        if (SHOOT_ON_THE_MOVE && shot.feasible) {
-            x += velocity.vx * shot.timeOfFlight;
-            y += velocity.vy * shot.timeOfFlight;
-        }
-        return Math.hypot(target.x() - x, target.y() - y);
+    public Command holdShot(DoubleSupplier velocity, DoubleSupplier hoodAngle) {
+        return infinite(() -> {
+            targetVelocity = velocity.getAsDouble();
+            heldHood = clampHood(hoodAngle.getAsDouble());
+        }).setEnd(end -> heldHood = Double.NaN).requiring(flywheel);
     }
 
     /** Spin the flywheel at the fixed TARGET_VELOCITY. Used by the Flywheel Tuner. */
@@ -243,43 +180,32 @@ public class Launcher implements Subsystem {
                 .requiring(turretLeft);
     }
 
-    /** Move the hood to a launch angle (radians, kept to the hood range). Finishes once it's there. */
+    /** Move the hood to an angle (radians, kept to the hood range). Finishes once it's there. */
     public Command setHood(double angle) {
         return Command.build()
-                .setStart(() -> hoodTarget = ShotSolver.clampHood(angle))
+                .setStart(() -> hoodTarget = clampHood(angle))
                 .setDone(this::isHoodOnTarget)
                 .requiring(hood);
     }
 
     /**
-     * Keep the turret and hood on the shot at the target (leading it while the robot moves), plus the operator's
-     * turret nudge. With HOOD_COMPENSATION, while enableFlywheel() runs on the shot model, the hood and turret follow
-     * the shot for the flywheel's measured speed; otherwise the plan. Runs until interrupted.
+     * Keep the turret on the shot at the target (leading it while the robot moves), plus the operator's turret nudge,
+     * and the hood at the angle that goes with the flywheel's speed: the flywheel command's (enableFlywheel's plan or
+     * holdShot's), else this shot's own. Runs until interrupted.
      *
-     * @param target center of a hive cell's opening, heading pointing out of it
+     * @param target center of a hive cell's opening
      */
     public Command aimAt(Supplier<Pose> robotPose, Supplier<Velocity> robotVelocity, Supplier<Pose> target) {
         return infinite(() -> {
-            Pose pose = robotPose.get();
-            Velocity velocity = robotVelocity.get();
-            Pose goal = target.get();
-            turretShot = shotSolver.solve(pose, velocity, goal);
-            Shot aim = turretShot;
-            hoodShot = null;
-            if (isHoodCompensating()) {
-                // The nudge comes off the measured speed, so nudging the flywheel still sends the ball longer / shorter
-                // instead of the hood taking it back out
-                double exitSpeed = (flywheelVelocity - velocityNudge) / FLYWHEEL_TICKS_PER_EXIT_SPEED;
-                hoodShot = shotSolver.solveHood(pose, velocity, goal, exitSpeed, turretShot.hoodAngle);
-                if (hoodShot.feasible) aim = hoodShot;
-            }
-            setTurretTarget(aim.turretAngle + turretNudge, aim.turretRate);
-            hoodTarget = ShotSolver.clampHood(aim.hoodAngle);
+            aimShot = aimPlanner.plan(robotPose.get(), robotVelocity.get(), target.get());
+            setTurretTarget(aimShot.turretAngle + turretNudge, aimShot.turretRate);
+            hoodTarget = !Double.isNaN(heldHood) ? heldHood
+                    : flywheelShot != null ? flywheelShot.hoodAngle
+                    : aimShot.hoodAngle;
         }).setEnd(end -> {
             // Hold the last angle; a leftover feedforward would drag the turret off it
             turretTargetRate = 0;
-            turretShot = null;
-            hoodShot = null;
+            aimShot = null;
         }).requiring(turretLeft, hood);
     }
 
@@ -292,12 +218,17 @@ public class Launcher implements Subsystem {
 
     /** Inches from the turret pivot to a field position. */
     public double distanceTo(Pose robotPose, Pose target) {
-        Pose pivot = ShotSolver.turretPivot(robotPose);
+        Pose pivot = ShotPlanner.turretPivot(robotPose);
         return Math.hypot(target.x() - pivot.x(), target.y() - pivot.y());
     }
 
+    /** Kept to HOOD_MIN_ANGLE..HOOD_MAX_ANGLE. */
+    public static double clampHood(double angle) {
+        return Math.max(HOOD_MIN_ANGLE, Math.min(HOOD_MAX_ANGLE, angle));
+    }
+
     /**
-     * Hood servo position for a launch angle (radians): HOOD_MIN_POSITION is HOOD_MIN_ANGLE, HOOD_MAX_POSITION is
+     * Hood servo position for a hood angle (radians): HOOD_MIN_POSITION is HOOD_MIN_ANGLE, HOOD_MAX_POSITION is
      * HOOD_MAX_ANGLE, and angles in between are spread evenly between them. Kept to 0..1.
      */
     public static double hoodPosition(double angle) {
@@ -305,7 +236,7 @@ public class Launcher implements Subsystem {
         return Range.clip(HOOD_MIN_POSITION + f * (HOOD_MAX_POSITION - HOOD_MIN_POSITION), 0, 1);
     }
 
-    /** Launch angle (radians) for a hood servo position: the inverse of {@link #hoodPosition}. */
+    /** Hood angle (radians) for a hood servo position: the inverse of {@link #hoodPosition}. */
     public static double hoodAngleAt(double position) {
         double f = (position - HOOD_MIN_POSITION) / (HOOD_MAX_POSITION - HOOD_MIN_POSITION); // 0 at min, 1 at max
         return HOOD_MIN_ANGLE + f * (HOOD_MAX_ANGLE - HOOD_MIN_ANGLE);
@@ -317,42 +248,9 @@ public class Launcher implements Subsystem {
         return targetVelocity != 0;
     }
 
-    /** Within the speed error the current shot can take (VELOCITY_TOLERANCE when not aiming at a target). */
+    /** Within VELOCITY_TOLERANCE of the target speed. */
     public boolean isFlywheelAtSpeed() {
-        return isSpinning() && Math.abs(targetVelocity - flywheelVelocity) <= flywheelTolerance();
-    }
-
-    private double flywheelTolerance() {
-        if (usingTable) {
-            // The model's margin as a fraction of the speed, applied to the table's speed
-            if (flywheelShot == null || !flywheelShot.feasible || flywheelShot.exitSpeed <= 0) return SHOT_TABLE_TOLERANCE;
-            return tableVelocity * flywheelShot.speedTolerance / flywheelShot.exitSpeed * READY_WINDOW_FRACTION;
-        }
-        if (flywheelShot == null || !flywheelShot.feasible) return VELOCITY_TOLERANCE;
-        return flywheelShot.speedTolerance * FLYWHEEL_TICKS_PER_EXIT_SPEED * READY_WINDOW_FRACTION;
-    }
-
-    /**
-     * The hood is following the flywheel's measured speed: HOOD_COMPENSATION is on and the flywheel is running on the
-     * shot model (not the shot table, not a hand-held speed).
-     */
-    public boolean isHoodCompensating() {
-        return HOOD_COMPENSATION && isSpinning() && flywheelShot != null && !usingTable;
-    }
-
-    /** With hood compensation, a hood angle in range gets the ball in at the flywheel's measured speed. */
-    private boolean hoodCanMakeUp() {
-        return hoodShot != null && hoodShot.feasible;
-    }
-
-    /** True while the flywheel speed comes from the shot table rather than the shot model. */
-    public boolean isUsingShotTable() {
-        return usingTable;
-    }
-
-    /** The distance the shot table was last looked up at (inches), while {@link #isUsingShotTable()}. */
-    public double getTableDistance() {
-        return tableDistance;
+        return isSpinning() && Math.abs(targetVelocity - flywheelVelocity) <= VELOCITY_TOLERANCE;
     }
 
     public double getFlywheelVelocity() {
@@ -425,7 +323,7 @@ public class Launcher implements Subsystem {
         return turretPower;
     }
 
-    /** Launch angle the hood is sent to (radians). */
+    /** Hood angle the hood is sent to (radians). */
     public double getHoodTarget() {
         return hoodTarget;
     }
@@ -453,59 +351,43 @@ public class Launcher implements Subsystem {
     }
 
     private double turretTolerance() {
-        Shot shot = getAimShot();
-        if (shot == null || !shot.feasible) return TURRET_ANGLE_TOLERANCE;
-        return shot.angleTolerance * READY_WINDOW_FRACTION;
+        return aimShot != null ? aimShot.aimTolerance : TURRET_ANGLE_TOLERANCE;
     }
 
-    /** The hood has (probably) got to within the hood error the current shot can take. */
+    /** The hood has (probably) got to within HOOD_ANGLE_TOLERANCE of its target. */
     public boolean isHoodOnTarget() {
-        return Math.abs(hoodTarget - hoodEstimate) <= hoodTolerance();
+        return Math.abs(hoodTarget - hoodEstimate) <= HOOD_ANGLE_TOLERANCE;
     }
 
-    private double hoodTolerance() {
-        Shot shot = getAimShot();
-        if (shot == null || !shot.feasible || shot.hoodTolerance <= 0) return HOOD_ANGLE_TOLERANCE;
-        return shot.hoodTolerance * READY_WINDOW_FRACTION;
-    }
-
-    /** False when aiming at a target that no flywheel speed can reach from here (e.g. too close for the hood). */
+    /** False when aiming at a target out of the shot table's range from here (or the table is empty). */
     public boolean hasShot() {
-        if (overCap) return false; // farther than we ever score from
-        // With the table, "in range" is the table's measured range: the model's reach no longer decides it.
-        // An infeasible model shot still points the turret straight at the target, which is right standing still.
-        if (usingTable) return ShotTable.covers(tableDistance);
-        return (flywheelShot == null || flywheelShot.feasible) && (turretShot == null || turretShot.feasible);
+        Shot shot = getShot();
+        return shot == null || shot.hasShot;
     }
 
-    /** The ball's speed is right for the shot: the hood can make up for it (hood compensation), or it's at target. */
-    private boolean isSpeedOk() {
-        return isHoodCompensating() ? hoodCanMakeUp() : isFlywheelAtSpeed();
-    }
-
-    /** There's a shot, the ball's speed is right, and the turret and hood are on target. */
+    /** There's a shot, the flywheel is at speed, and the turret and hood are on target. */
     public boolean isReady() {
-        return hasShot() && isSpeedOk() && isTurretOnTarget() && isHoodOnTarget();
+        return hasShot() && isFlywheelAtSpeed() && isTurretOnTarget() && isHoodOnTarget();
     }
 
     public Status getStatus() {
         if (!isSpinning()) return Status.OFF;
         if (isReady()) return Status.READY;
         if (!hasShot()) return Status.NO_SHOT;
-        return isSpeedOk() ? Status.AIMING : Status.SPINNING_UP;
+        return isFlywheelAtSpeed() ? Status.AIMING : Status.SPINNING_UP;
     }
 
     /**
-     * The planned shot the turret (else the flywheel) is following, or null when neither is aiming at a target. Its
-     * exit speed is the plan's, so it's the one to calibrate the flywheel against.
+     * The shot whose flywheel speed and hood angle are in use: enableFlywheel's, else aimAt's, or null when neither is
+     * running.
      */
     public Shot getShot() {
-        return turretShot != null ? turretShot : flywheelShot;
+        return flywheelShot != null ? flywheelShot : aimShot;
     }
 
-    /** The shot the turret and hood are actually following: the hood compensation's when it has one, else the plan. */
+    /** The shot the turret is following (its lead and flight time): aimAt's, else enableFlywheel's, or null. */
     public Shot getAimShot() {
-        return hoodCanMakeUp() ? hoodShot : getShot();
+        return aimShot != null ? aimShot : flywheelShot;
     }
 
     // ---- Setup ----
@@ -635,8 +517,6 @@ public class Launcher implements Subsystem {
     public void telemetry(Telemetry telemetry) {
         telemetry.addData("Launcher ready", isReady());
         telemetry.addData("Flywheel target / actual", "%.0f / %.0f", targetVelocity, flywheelVelocity);
-        if (overCap) telemetry.addData("Flywheel", "too far to score (needs over %.0f): holding %.0f",
-                FLYWHEEL_SPEED_CAP, targetVelocity);
         telemetry.addData("Flywheel power (" + FLYWHEEL_CONTROL + ")", "%.2f at %.1f V", flywheelPower, batteryVolts);
         telemetry.addData("Turret target / actual (deg)", "%.1f / %.1f",
                 Math.toDegrees(turretTargetAngle), Math.toDegrees(getTurretAngle()));
@@ -649,33 +529,13 @@ public class Launcher implements Subsystem {
         telemetry.addData("Turret encoder", "%.1f° (%.3f V)", getEncoderDegrees(), encoderVolts);
         telemetry.addData("Hood target / estimate (deg)", "%.1f / %.1f   servo %.3f",
                 Math.toDegrees(hoodTarget), Math.toDegrees(hoodEstimate), hoodPosition(hoodTarget));
-        if (isHoodCompensating()) {
-            telemetry.addData("Hood compensation", hoodCanMakeUp()
-                    ? String.format("following %.0f in/s (plan %.0f°)", hoodShot.exitSpeed,
-                            turretShot != null ? Math.toDegrees(turretShot.hoodAngle) : Double.NaN)
-                    : "no hood angle reaches at this flywheel speed: holding the plan");
-        }
-        if (usingTable) {
-            telemetry.addData("Shot table", "%.0f in → %.0f ticks/s%s   [%s]", tableDistance, tableVelocity,
-                    ShotTable.covers(tableDistance) ? "" : " (out of range)", ShotTable.getSource());
-        } else if (USE_SHOT_TABLE) {
-            telemetry.addLine("Shot table empty: flywheel speed from the shot model");
-        }
-        Shot shot = getAimShot();
+        Shot shot = getShot();
         if (shot == null) return;
-        if (!shot.feasible) {
-            telemetry.addData("Planned shot", "none from here (%.0f in)", shot.distance);
-            return;
-        }
-        telemetry.addData("Planned shot", "ball %.0f in/s at %.1f°, flight %.2f s, aim ahead %+.1f°, %.0f in",
-                shot.exitSpeed, Math.toDegrees(shot.hoodAngle), shot.timeOfFlight, Math.toDegrees(shot.leadAngle),
-                shot.distance);
-        telemetry.addData("Shot margins", "speed ±%.1f%%, hood ±%.1f°, aim ±%.1f°",
-                shot.speedTolerance / shot.exitSpeed * 100, Math.toDegrees(shot.hoodTolerance),
-                Math.toDegrees(shot.angleTolerance));
-        if (flywheelShot != null && flywheelShot.feasible) {
-            // With the nudge set so standing shots go through the middle, this is FLYWHEEL_TICKS_PER_EXIT_SPEED
-            telemetry.addData("Calibration (ticks/sec per in/s)", "%.2f", targetVelocity / flywheelShot.exitSpeed);
-        }
+        telemetry.addData("Shot table", "%.0f in → %.0f ticks/s, hood %.1f°%s   [%s]", shot.distance,
+                shot.flywheelVelocity, Math.toDegrees(shot.hoodAngle),
+                shot.hasShot ? "" : " (out of range: holding)", ShotTable.getSource());
+        Shot aim = getAimShot();
+        telemetry.addData("Aim", "ahead %+.1f°, ±%.1f°, flight %.2f s", Math.toDegrees(aim.leadAngle),
+                Math.toDegrees(aim.aimTolerance), aim.timeOfFlight);
     }
 }

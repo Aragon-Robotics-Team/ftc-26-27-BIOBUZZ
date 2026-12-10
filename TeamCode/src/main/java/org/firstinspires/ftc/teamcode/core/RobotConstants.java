@@ -301,15 +301,15 @@ public class RobotConstants {
         // goBILDA 6000 RPM: 28 ticks/rev, about 2800 ticks/sec flat out. The counter-rollers are geared off this motor.
         public static double FLYWHEEL_MAX_VELOCITY = 2081; // ticks/sec (Nov 13)
         // Highest speed the flywheel is sent to while aiming at the hive (ticks/sec): we never score from anywhere that
-        // needs more, and spinning up past it only costs time. A shot that needs more counts as no shot, and the
-        // flywheel holds the last speed it had for one within the cap. The tuners and the Shot Table Calibration's
+        // needs more, and spinning up past it only costs time. A shot the table says needs more counts as no shot, and
+        // the flywheel holds the last speed (and hood) it had for one in range. The tuners and the Shot Table Calibration's
         // hand-set speed aren't capped
         public static double FLYWHEEL_SPEED_CAP = 1100;
-        // What it holds out of range before there's been a shot within the cap (ticks/sec): a typical shot's speed
+        // What it holds out of range before there's been a shot in range (ticks/sec): a typical shot's speed
         public static double FLYWHEEL_OUT_OF_RANGE_VELOCITY = 830;
         // Fixed speed for spinUp() and the Flywheel Tuner
         public static double TARGET_VELOCITY = 1609;  // ticks/sec (Oct 26)
-        public static double VELOCITY_TOLERANCE = 50; // ticks/sec, when not aiming with ShotSolver. TODO: tune
+        public static double VELOCITY_TOLERANCE = 50; // ticks/sec either way counts as at speed. TODO: tune
         public static double VELOCITY_NUDGE = 25;     // ticks/sec per operator press. TODO: tune
         /** How the flywheel holds its speed. Both run in our own loop (subsystems.FlywheelController), not the hub's. */
         public enum FlywheelControl {
@@ -376,7 +376,7 @@ public class RobotConstants {
         public static double TURRET_KS = 0.0856;
         public static double TURRET_KS_DEADBAND = Math.toRadians(0.5); // no kS this close, so it doesn't buzz on target
         public static double TURRET_MAX_POWER = 1.0;
-        public static double TURRET_ANGLE_TOLERANCE = Math.toRadians(1); // when not aiming with ShotSolver
+        public static double TURRET_ANGLE_TOLERANCE = Math.toRadians(1); // when not aiming at the hive
         public static double TURRET_NUDGE = Math.toRadians(1); // per operator press
 
         // ---- Tracking ----
@@ -390,17 +390,14 @@ public class RobotConstants {
         // ---- Hood ----
         // An Axon servo in the launcher turns the moving hood (it carries the three 1 in counter-rollers) around the
         // flywheel axle (CAD "Launcher", Dec 3). The servo's shaft has a 26T helical each side, meshing a gear sector on
-        // each moving hood: sector pitch radius ≈ 5.17 in (≈175T), so the servo turns ≈6.7° per hood degree. The hood is
-        // concentric with the flywheel, so the launch angle moves 1:1 with it. "Hood angle" everywhere is the launch
-        // angle above horizontal. In the Dec 3 CAD the hood lip is at 137° around the axle: a 47° launch.
+        // each moving hood: sector pitch radius ≈ 5.17 in (≈175T), so the servo turns ≈6.7° per hood degree.
+        // "Hood angle" everywhere is the hood's travel between its stops (HOOD_MIN_ANGLE to HOOD_MAX_ANGLE), NOT the
+        // ball's launch angle: the code never needs the launch angle, since speed and hood come from the measured
+        // shot table.
         public static String HOOD_SERVO_NAME = "hood";
-        // Re-solve the hood every loop from the flywheel's MEASURED speed and the robot's motion (it makes up for the
-        // flywheel dropping after a ball, and for driving toward / away from the hive). Off: the hood holds the
-        // planned angle for the distance and the flywheel's speed has to be right, as with the old fixed hood
-        public static boolean HOOD_COMPENSATION = true;
         // The hood's range: servo positions just inside the hard stops, set with the Hood Tuner (square saves MIN,
-        // circle saves MAX), and the launch angles at those stops, from the design (not measured). Angles in between
-        // are spread evenly between the two positions (Launcher.hoodPosition).
+        // circle saves MAX), and the hood angles at those stops. Angles in between are spread evenly between the two
+        // positions (Launcher.hoodPosition).
         // Starting positions: 0 is the servo's zero, just inside the low stop; 0.465 is 40° by the 6.7:1 gearing.
         // TODO: set the positions on the robot with the Hood Tuner before running TeleOp
         public static double HOOD_MIN_POSITION = 0.72;
@@ -410,70 +407,36 @@ public class RobotConstants {
         // How fast the hood turns (rad/s of hood): about the Axon's ~550°/s through the 6.7:1 gearing. The code can't see
         // the servo's position, so it estimates it from this to know when the hood has got there. TODO: measure
         public static double HOOD_SPEED = Math.toRadians(142.85714);
-        public static double HOOD_ANGLE_TOLERANCE = Math.toRadians(1); // when not aiming with ShotSolver
-        // Where the ball leaves, from the CAD: the ball's center rides on a circle of BALL_PATH_RADIUS around the
-        // flywheel axle (between the 72 mm wheel and the hood), and leaves where the hood ends. The axle is
-        // HOOD_AXLE_AHEAD in front of the turret axis (along the shot) and HOOD_AXLE_HEIGHT above the tiles
-        public static double HOOD_AXLE_AHEAD = 2.34;
-        public static double HOOD_AXLE_HEIGHT = 9.75;
-        public static double BALL_PATH_RADIUS = 2.45;
-        // The hood angle the flywheel's speed is planned for: steep close in, flatter far out, a straight line between
-        // these two points (clamped to the range). From the shot model: a standing shot only goes in above a minimum
-        // launch angle (about 55° at 36 in, 45° at 60 in, 35° at 84 in, under 30° past 100 in), and a few degrees above
-        // it is the most forgiving. With HOOD_COMPENSATION the hood then moves off this angle as the shot needs.
-        public static double HOOD_PLAN_NEAR_DISTANCE = 36;  // inches, turret to the opening
-        public static double HOOD_PLAN_NEAR_ANGLE = Math.toRadians(60);
-        public static double HOOD_PLAN_FAR_DISTANCE = 120;
-        public static double HOOD_PLAN_FAR_ANGLE = Math.toRadians(32);
-        // Closer than HOOD_PLAN_NEAR_DISTANCE and no shot at the planned angle: try this much steeper, a few times
-        public static double HOOD_PLAN_STEP = Math.toRadians(5);
+        public static double HOOD_ANGLE_TOLERANCE = Math.toRadians(1); // estimate this close counts as there
 
-        // ---- Shot model (ShotSolver) ----
-        // Every shot is simulated (gravity, drag, and lift if the ball spins) to find the exit speed, hood angle and
-        // turret angle that put the ball through the middle of the opening, allowing for the robot's motion.
-        // Flywheel ticks/sec per inch/sec of ball exit speed. Depends on wheel size and grip, so it has to be measured:
-        // stand still, nudge the flywheel until shots go through the middle of the opening, and read "Calibration" in
-        // the TeleOp details. Average it over a few distances. Starting estimate: the 72 mm Rhino wheel at 1:1 on the
-        // 28-tick motor, the ball leaving at 80% of rim speed (counter-rollers: both surfaces move, so the full rim
-        // speed, not the half a single wheel on a fixed hood gives): 28 / (π × 2.835 in × 0.8) ≈ 3.9 (Oct 29).
-        // Grip 0.7 to 0.9 makes it 4.5 to 3.5.
-        // Measured on the old fixed-hood launcher: the Dec 3 launcher pinches the ball between the 60 / 72 mm wheels
-        // and the counter-rollers on the moving hood, so re-measure it (Shot Calibration). TODO: re-measure
-        public static double FLYWHEEL_TICKS_PER_EXIT_SPEED = 3.4;
-        // The ball keeps the robot's velocity when it leaves; false simulates every shot from a standstill
+        // ---- Shot planning (core.ShotPlanner) ----
+        // Flywheel speed and hood angle come as a pair from the shot table; nothing is simulated (the launcher puts
+        // backspin on the ball, so its flight can't be calculated well enough).
+        // The ball keeps the turret's velocity when it leaves, so aim at the target moved back by that velocity times
+        // the flight time, and look the table up at the distance to that. False: every shot planned as standing
         public static boolean SHOOT_ON_THE_MOVE = true;
-        // Fastest robot speed (in/s) the flywheel's speed allows for. Driving faster, it's set as if the robot were
-        // moving this fast, so a fast drive in to stop and shoot doesn't spin it way up (it can't brake, only coast
-        // down). The turret still leads the full speed. 0: the flywheel always plans a standing shot
-        public static double FLYWHEEL_MOVE_LIMIT = 0;
-        // Pollen, from the AndyMark product page. Nectar is bigger and heavier in proportion, so it flies the same.
+        // Estimated flight time (seconds) = SHOT_TIME_BASE + SHOT_TIME_PER_INCH × distance. Starting values from the old
+        // shot model (about 0.27 s at 36 in, about 0.4 s from 72 in out). Tune: drive past the hive sideways at a
+        // steady speed while shooting: balls landing ahead (in the direction of travel) mean the time is too short,
+        // behind too long.
+        // TODO: tune
+        public static double SHOT_TIME_BASE = 0.30;
+        public static double SHOT_TIME_PER_INCH = 0.001;
+        // Pollen, from the AndyMark product page
         public static double BALL_DIAMETER = 2.8; // inches
-        public static double BALL_MASS = 0.0249;  // kg
-        // Air: drag 0.4-0.6 for a smooth sphere. TODO: fit to real shots
-        public static double DRAG_COEFFICIENT = 0.5;
-        // No lift: the counter-rollers send the ball out with essentially no spin (Oct 28). A launcher that left
-        // backspin on it would give lift of about 0-0.45
-        public static double LIFT_COEFFICIENT = 0;
-        public static double AIR_DENSITY = 1.2;   // kg/m³
         public static double SCORING_MARGIN = 0.5; // inches the ball's edge must clear each side of the opening by
-        // Ready to shoot once flywheel and turret errors are within this fraction of what the shot can take
+        // The turret counts as on target within this fraction of the aim error the opening's width allows
         public static double READY_WINDOW_FRACTION = 0.5;
 
         // ---- Shot table (core.ShotTable) ----
-        // Flywheel speed from measured spots instead of the shot model: the model's speeds were inconsistent (Nov 10).
-        // The turret still aims with the model (it leads the target on the move). Fill the table with the Shot Table
-        // Calibration OpMode; it lives in /sdcard/FIRST/data/shot_table.csv on the robot. The repo's copy,
-        // TeamCode/src/main/assets/shot_table.csv, is used when the robot has no file of its own.
-        // With the table empty (or this false) the flywheel goes back to the model.
-        // Off Nov 14: the model sets the flywheel speed
-        public static boolean USE_SHOT_TABLE = false;
+        // Flywheel speed and hood angle by distance, measured on the robot with the Shot Table Calibration OpMode. It
+        // lives in /sdcard/FIRST/data/shot_table.csv on the robot; the repo's copy, TeamCode/src/main/assets/
+        // shot_table.csv, is used when the robot has no file of its own. Empty table: no shot anywhere.
         // How far past the nearest / farthest entry (inches) the table still extrapolates and calls it a shot
         public static double SHOT_TABLE_EXTRAPOLATE = 12;
         // Entries within this many inches of each other are averaged into one point before interpolating, so repeat
         // saves at about the same distance smooth out noise rather than zig-zag. 0 interpolates through every entry
         public static double SHOT_TABLE_MERGE = 3;
-        // Flywheel at-speed window with the table when the model has no margin for this shot (ticks/sec either way)
-        public static double SHOT_TABLE_TOLERANCE = 40;
     }
 
     /** Red-side poses in Pedro coordinates (inches). Blue is rotated 180° with Alliance.apply; never write blue poses. */

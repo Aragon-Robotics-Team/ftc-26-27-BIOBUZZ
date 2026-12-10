@@ -25,7 +25,7 @@ import org.firstinspires.ftc.teamcode.core.Hive;
 import org.firstinspires.ftc.teamcode.core.MatchState;
 import org.firstinspires.ftc.teamcode.core.Robot;
 import org.firstinspires.ftc.teamcode.core.RobotConstants.Drive.TurnMode;
-import org.firstinspires.ftc.teamcode.core.ShotSolver.Shot;
+import org.firstinspires.ftc.teamcode.core.ShotPlanner.Shot;
 import org.firstinspires.ftc.teamcode.subsystems.Intake;
 import org.firstinspires.ftc.teamcode.subsystems.Launcher;
 import org.firstinspires.ftc.teamcode.util.FieldDiagram;
@@ -287,13 +287,10 @@ public class TeleOp extends OpMode {
         telemetry.addLine("Matchloader " + (robot.matchloader.isDown() ? bold(color("down", GREEN)) : bold(color("up", GRAY))));
 
         // ---- 2. Numbers ----
-        if (shot != null && shot.feasible) {
-            telemetry.addLine(String.format("Ball speed %.0f in/s", shot.exitSpeed));
+        if (shot != null) {
             telemetry.addLine(String.format("Flight time %.2f s", shot.timeOfFlight));
-            // How far flywheel speed and turret angle can be off and the ball still goes in
-            telemetry.addLine(String.format("Speed margin ±%.1f%%", shot.speedTolerance / shot.exitSpeed * 100));
-            telemetry.addLine(String.format("Hood margin ±%.1f°", Math.toDegrees(shot.hoodTolerance)));
-            telemetry.addLine(String.format("Aim margin ±%.1f°", Math.toDegrees(shot.angleTolerance)));
+            // How far the turret can be off and the ball still goes in
+            telemetry.addLine(String.format("Aim margin ±%.1f°", Math.toDegrees(shot.aimTolerance)));
             // How far off the hive the turret points to make up for the robot's motion
             telemetry.addLine(String.format("Aim ahead %+.1f°", Math.toDegrees(shot.leadAngle)));
         }
@@ -323,16 +320,13 @@ public class TeleOp extends OpMode {
         return value != 0 ? String.format(" (%+.0f%s)", value, unit) : "";
     }
 
-    /**
-     * Whether the ball can get into the hive from here: inside the shot table's range when the flywheel uses it,
-     * else the simulated shot (on the move, if SHOOT_ON_THE_MOVE).
-     */
+    /** Whether the ball can get into the hive from here: inside the shot table's range (on the move, if SOTM). */
     private static String reachLine(Launcher launcher, Shot shot) {
-        String label = (SHOOT_ON_THE_MOVE ? "SOTM " : "Shot (standing) ") + (launcher.isUsingShotTable() ? "[table] " : "");
+        String label = SHOOT_ON_THE_MOVE ? "SOTM " : "Shot (standing) ";
         if (shot == null) return label + color("not aiming", GRAY);
         String verdict = launcher.hasShot() ? bold(color("can reach", GREEN)) : bold(color("can't reach", RED));
-        double distance = launcher.isUsingShotTable() ? launcher.getTableDistance() : shot.distance;
-        return label + verdict + String.format(" %.0f in", distance);
+        // The distance the table was looked up at (the flywheel's, when it runs)
+        return label + verdict + String.format(" %.0f in", launcher.getShot().distance);
     }
 
     private String hiveVisionWord() {
@@ -363,12 +357,11 @@ public class TeleOp extends OpMode {
         return String.format("Flywheel %.0f/%.0f ", actual, target) + word + nudge(launcher.getVelocityNudge(), "");
     }
 
-    /** Where the hood is (estimated) → where it's going, and whether it's following the flywheel's real speed. */
+    /** Where the hood is (estimated) → where it's going. */
     private static String hoodLine(Launcher launcher) {
         String word = launcher.isHoodOnTarget() ? bold(color("ok", GREEN)) : bold(color("moving", YELLOW));
-        String mode = launcher.isHoodCompensating() ? color(" comp", CYAN) : "";
         return String.format("Hood %.0f°/%.0f° ", Math.toDegrees(launcher.getHoodAngle()),
-                Math.toDegrees(launcher.getHoodTarget())) + word + mode;
+                Math.toDegrees(launcher.getHoodTarget())) + word;
     }
 
     private static String turretLine(Launcher launcher) {

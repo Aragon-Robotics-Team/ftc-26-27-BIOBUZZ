@@ -126,8 +126,8 @@ public class Robot {
     }
 
     /**
-     * Flywheel speed follows the simulated shot into the hive's up cell, at the odometry distance (hiveCell, not the
-     * Limelight's correction). Runs until launcher.idle().
+     * Flywheel speed (and the hood with it) from the shot table for the hive's up cell, at the odometry distance
+     * (hiveCell, not the Limelight's correction). Runs until launcher.idle().
      */
     public Command enableFlywheel() {
         return launcher.enableFlywheel(drivebase::getPose, this::aimVelocity, this::hiveCell);
@@ -289,8 +289,6 @@ public class Robot {
         Logger.recordOutput("Launcher/flywheelTarget", launcher.getTargetVelocity());
         Logger.recordOutput("Launcher/flywheelActual", launcher.getFlywheelVelocity());
         Logger.recordOutput("Launcher/flywheelNudge", launcher.getVelocityNudge());
-        Logger.recordOutput("Launcher/usingShotTable", launcher.isUsingShotTable());
-        Logger.recordOutput("Launcher/tableDistance", launcher.getTableDistance());
         Logger.recordOutput("Launcher/flywheelPower", launcher.getFlywheelPower());
         Logger.recordOutput("Launcher/batteryVolts", launcher.getBatteryVolts());
         Logger.recordOutput("Launcher/ready", launcher.isReady());
@@ -302,21 +300,19 @@ public class Robot {
         Logger.recordOutput("Hood/targetDeg", Math.toDegrees(launcher.getHoodTarget()));
         Logger.recordOutput("Hood/estimateDeg", Math.toDegrees(launcher.getHoodAngle()));
         Logger.recordOutput("Hood/onTarget", launcher.isHoodOnTarget());
-        Logger.recordOutput("Hood/compensating", launcher.isHoodCompensating());
-        // The shot the turret and hood follow (the hood compensation's, when it has one), and the flywheel's plan
-        ShotSolver.Shot plan = launcher.getShot();
-        if (plan != null) Logger.recordOutput("Hood/planDeg", Math.toDegrees(plan.hoodAngle));
-        ShotSolver.Shot shot = launcher.getAimShot();
-        Logger.recordOutput("Shot/feasible", shot != null && shot.feasible);
-        if (shot != null && shot.feasible) {
-            Logger.recordOutput("Shot/exitSpeed", shot.exitSpeed);
-            Logger.recordOutput("Shot/timeOfFlight", shot.timeOfFlight);
+        // The table's speed / hood pair in use, and the turret's aim
+        ShotPlanner.Shot shot = launcher.getShot();
+        Logger.recordOutput("Shot/hasShot", shot != null && shot.hasShot);
+        if (shot != null) {
             Logger.recordOutput("Shot/distance", shot.distance);
-            Logger.recordOutput("Shot/leadDeg", Math.toDegrees(shot.leadAngle));
-            Logger.recordOutput("Shot/speedMarginPct", shot.speedTolerance / shot.exitSpeed * 100);
-            Logger.recordOutput("Shot/aimMarginDeg", Math.toDegrees(shot.angleTolerance));
+            Logger.recordOutput("Shot/tableVelocity", shot.flywheelVelocity);
             Logger.recordOutput("Shot/hoodDeg", Math.toDegrees(shot.hoodAngle));
-            Logger.recordOutput("Shot/hoodMarginDeg", Math.toDegrees(shot.hoodTolerance));
+        }
+        ShotPlanner.Shot aimShot = launcher.getAimShot();
+        if (aimShot != null) {
+            Logger.recordOutput("Shot/timeOfFlight", aimShot.timeOfFlight);
+            Logger.recordOutput("Shot/leadDeg", Math.toDegrees(aimShot.leadAngle));
+            Logger.recordOutput("Shot/aimMarginDeg", Math.toDegrees(aimShot.aimTolerance));
         }
 
         Logger.recordOutput("Intake/mode", intake.getMode());
