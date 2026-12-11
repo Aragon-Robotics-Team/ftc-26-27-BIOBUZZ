@@ -12,8 +12,8 @@ import org.firstinspires.ftc.teamcode.subsystems.Launcher;
 
 /**
  * Set the hood's servo range: the lowest and highest servo positions the code may use. MIN is taken to be the hood's
- * low stop (HOOD_MIN_ANGLE, 15°) and MAX its high stop (HOOD_MAX_ANGLE, 35°); angles in between are spread evenly
- * between the two positions. Nothing here measures an angle. Only the hood servo moves.
+ * low stop (HOOD_MIN_ANGLE, 55° above horizontal) and MAX its high stop (HOOD_MAX_ANGLE, 75° above horizontal); angles
+ * in between are spread evenly between the two positions. Nothing here measures an angle. Only the hood servo moves.
  * <p>
  * Gamepad 1 dpad up / down moves the servo by 0.01, bumpers by 0.002. Move to just above the low hard stop (the servo
  * shouldn't buzz) and press square to save it as MIN. Move to just below the high stop and press circle to save it as

@@ -403,10 +403,12 @@ public class RobotConstants {
         // are spread evenly between the two positions (Launcher.hoodPosition).
         // Starting positions: 0 is the servo's zero, just inside the low stop; 0.465 is 40° by the 6.7:1 gearing.
         // TODO: set the positions on the robot with the Hood Tuner before running TeleOp
-        public static double HOOD_MIN_POSITION = 0.72;
-        public static double HOOD_MAX_POSITION = 0.21;
-        public static double HOOD_MIN_ANGLE = Math.toRadians(15);
-        public static double HOOD_MAX_ANGLE = Math.toRadians(35);
+        // Dec 10: 15° and 35° were measured from vertical, so launch angles above horizontal are 55° (flatter, pos 0.21)
+        // to 75° (steeper, pos 0.72).
+        public static double HOOD_MIN_POSITION = 0.21;
+        public static double HOOD_MAX_POSITION = 0.72;
+        public static double HOOD_MIN_ANGLE = Math.toRadians(55);
+        public static double HOOD_MAX_ANGLE = Math.toRadians(75);
         // How fast the hood turns (rad/s of hood): about the Axon's ~550°/s through the 6.7:1 gearing. The code can't see
         // the servo's position, so it estimates it from this to know when the hood has got there. TODO: measure
         public static double HOOD_SPEED = Math.toRadians(142.85714);
@@ -521,9 +523,9 @@ public class RobotConstants {
         public static double CENTER_LINE = 72;
         public static double HALF_MARGIN = 2;
 
-        // Robot frame, inches: width side to side, length front to back.
-        public static double ROBOT_WIDTH = 15.748; //see below (incldues number sign) Oct 26
-        public static double ROBOT_LENGTH = 16; // Oct 30
+        // Robot frame, inches: width side to side, length front to back (measured Dec 10; older CAD comments elsewhere may be stale).
+        public static double ROBOT_WIDTH = 16.9; // Dec 10
+        public static double ROBOT_LENGTH = 16.5; // Dec 10
 
         // Pose resets: robot pushed into the corner, back against the alliance wall, so the center is half the
         // length off the alliance wall and half the width off the side wall.
