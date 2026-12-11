@@ -75,14 +75,14 @@ public class RobotConstants {
         public static String LEFT_SERVO_NAME = "matchloaderLeft";
         public static String RIGHT_SERVO_NAME = "matchloaderRight";
         public static boolean LEFT_REVERSED = false;
-        public static boolean RIGHT_REVERSED = true; // mirrored
+        public static boolean RIGHT_REVERSED = false; // mirrored
         // Each servo gets its own up / down position, because the horns' spline teeth never line up exactly and a
         // mismatch twists the bar and stalls both servos. TODO: fine-tune all four with the Matchloader Tuner
         // Right values = old shared position + the old RIGHT_TRIM of 0.33 (0.25 + 0.33, 0.6 + 0.33).
-        public static double LEFT_UP_POSITION = 0.25;
-        public static double LEFT_DOWN_POSITION = 0.6;
-        public static double RIGHT_UP_POSITION = 0.58;
-        public static double RIGHT_DOWN_POSITION = 0.93;
+        public static double LEFT_UP_POSITION = 0.7;
+        public static double LEFT_DOWN_POSITION = 0.05;
+        public static double RIGHT_UP_POSITION = 0.05;
+        public static double RIGHT_DOWN_POSITION = 0.75;
     }
 
     public static class Led {
