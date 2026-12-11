@@ -368,12 +368,12 @@ public class RobotConstants {
         public static double TURRET_OFFSET_Y = 0;
         // Starting points for the CR servos, NOT tuned: the old values were for the geared motor, about 4x faster.
         // Run the Turret Auto Tuner, then check in the Turret Tuner. TODO: tune
-        public static double TURRET_KP = 0.5378;         // power per radian of error
+        public static double TURRET_KP = 0.2;         // power per radian of error
         public static double TURRET_KI = 0;           // power per radian-second
-        public static double TURRET_KD = 0.0759;        // power per radian/sec of speed error
+        public static double TURRET_KD = 0.005;        // power per radian/sec of speed error
         // Static friction: added toward the target, so small errors still move the turret. CR servos have a small
         // deadband around 0 power, so this matters more than it did with the motor. TODO: from the Turret Auto Tuner
-        public static double TURRET_KS = 0.0856;
+        public static double TURRET_KS = 0;
         public static double TURRET_KS_DEADBAND = Math.toRadians(0.5); // no kS this close, so it doesn't buzz on target
         public static double TURRET_MAX_POWER = 1.0;
         public static double TURRET_ANGLE_TOLERANCE = Math.toRadians(1); // when not aiming with ShotSolver
