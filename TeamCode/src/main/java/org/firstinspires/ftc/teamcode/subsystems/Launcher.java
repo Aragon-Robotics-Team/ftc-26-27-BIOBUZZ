@@ -67,6 +67,7 @@ public class Launcher implements Subsystem {
     private double flywheelVelocity = 0;
     private double flywheelPower = 0;
     private final FlywheelController flywheelController = new FlywheelController();
+    private final FlywheelVelocityObserver velocityObserver = new FlywheelVelocityObserver();
     private final ElapsedTime flywheelTimer = new ElapsedTime();
     // Battery voltage for the flywheel feedforward. Read a few times a second: it's a separate hub read, not bulk
     private double batteryVolts = 12;
@@ -553,6 +554,7 @@ public class Launcher implements Subsystem {
     public void start() {
         flywheelTimer.reset();
         flywheelController.reset();
+        velocityObserver.reset();
         turretTimer.reset();
         turretIntegral = 0;
         lastTurretError = 0;
@@ -565,14 +567,6 @@ public class Launcher implements Subsystem {
 
     @Override
     public void update() {
-        flywheelVelocity = flywheel.getVelocity();
-        turretAngle = readTurretAngle();
-        updateFlywheel();
-        updateTurret();
-        updateHood();
-    }
-
-    private void updateFlywheel() {
         double dt = flywheelTimer.seconds();
         flywheelTimer.reset();
         if (isSpinning() && batteryTimer.seconds() > 0.25) {
@@ -580,6 +574,15 @@ public class Launcher implements Subsystem {
             double volts = battery.getVoltage();
             if (volts > 6) batteryVolts = volts; // ignore a bad read
         }
+        // Predict with the power that drove the flywheel over dt, then correct with exact encoder ticks
+        flywheelVelocity = velocityObserver.update(flywheel.getCurrentPosition(), flywheelPower, batteryVolts, dt);
+        turretAngle = readTurretAngle();
+        updateFlywheel(dt);
+        updateTurret();
+        updateHood();
+    }
+
+    private void updateFlywheel(double dt) {
         flywheelPower = flywheelController.power(targetVelocity, flywheelVelocity, batteryVolts, dt);
         flywheel.setPower(flywheelPower);
     }

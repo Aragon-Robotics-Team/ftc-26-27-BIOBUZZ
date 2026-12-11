@@ -311,27 +311,35 @@ public class RobotConstants {
         public static double TARGET_VELOCITY = 1609;  // ticks/sec (Oct 26)
         public static double VELOCITY_TOLERANCE = 50; // ticks/sec, when not aiming with ShotSolver. TODO: tune
         public static double VELOCITY_NUDGE = 25;     // ticks/sec per operator press. TODO: tune
-        /** How the flywheel holds its speed. Both run in our own loop (subsystems.FlywheelController), not the hub's. */
+        /** How the flywheel holds its speed. All run in our own loop (subsystems.FlywheelController), not the hub's. */
         public enum FlywheelControl {
-            PIDF,     // battery-compensated feedforward plus PID on the speed error
-            BANG_BANG, // full power below target, the feedforward at or above it
-            HYBRID     // full power while more than FLYWHEEL_FULL_POWER_ERROR below target, PIDF closer in
+            PIDF,        // battery-compensated feedforward plus PID on the speed error
+            BANG_BANG,   // full power below target, the feedforward at or above it
+            HYBRID,      // full power while more than FLYWHEEL_FULL_POWER_ERROR below target, PIDF closer in
+            ASYMMETRIC_P // battery-compensated feedforward + steeper kP below target, softer kP above (smooth clip)
         }
-        // Nov 10 logs: bang-bang overshot ~+8-10% after each ball (the speed reading lags ~0.1 s) and PIDF recovered too
-        // slowly for the next ball. Hybrid gets bang-bang's recovery from a ball and PIDF's hold
-        public static FlywheelControl FLYWHEEL_CONTROL = FlywheelControl.HYBRID;
-        // HYBRID: ticks/sec below target where full power hands over to PIDF. Lower recovers harder but overshoots more
-        // (the reading lags); 40 was best in a sim of balls 0.17 s apart (FEED_POWER 0.75). TODO: check in the logs
+        // Dec 10: battery-compensated asymmetric P + FF with the low-lag velocity observer (replaces HYBRID + lagged
+        // getVelocity() to recover quickly after each ball without overshoot).
+        public static FlywheelControl FLYWHEEL_CONTROL = FlywheelControl.ASYMMETRIC_P;
+        // HYBRID: ticks/sec below target where full power hands over to PIDF.
         public static double FLYWHEEL_FULL_POWER_ERROR = 40;
         // Feedforward: power at 12 V to hold a speed, scaled by 12 / battery volts so it holds the same on a tired battery.
         // The Flywheel Auto Tuner prints KV. A little low is fine; too high and the flywheel settles above target.
         public static double FLYWHEEL_KV = 0.000641; // power per tick/sec (Dec 9)
         public static double FLYWHEEL_KS = 0.003244;        // power to overcome friction
-        // PID on the speed error. KP = KV is about the hub PIDF that rapid-fired well on Oct 28 (P = F = 16.84 in the
-        // hub's units). The Flywheel Auto Tuner finds KP.
+        // PID on the speed error (PIDF / HYBRID modes).
         public static double FLYWHEEL_KP = 0.003845; // power per tick/sec of error (Dec 9)
         public static double FLYWHEEL_KI = 0;        // power per tick of accumulated error
         public static double FLYWHEEL_KD = 0;        // power per tick/sec²; leave 0: the speed reading is too noisy to differentiate
+        // ASYMMETRIC_P (Dec 10): 12V-referenced proportional gains below vs above target, scaled by 12 / volts
+        // along with feedforward so recovery stiffness stays constant as the battery sags and clips smoothly to 1.0.
+        public static double FLYWHEEL_KP_BELOW = 0.008; // power (at 12 V) per tick/sec below target
+        public static double FLYWHEEL_KP_ABOVE = 0.003; // power (at 12 V) per tick/sec above target
+        // Low-lag velocity observer (Dec 10, subsystems.FlywheelVelocityObserver): estimates speed from encoder ticks
+        // and the motor's voltage model instead of the REV Hub's lagged getVelocity().
+        public static double FLYWHEEL_TIME_CONSTANT = 0.4;       // s: driven spin-up time constant (TODO: fit to logs)
+        public static double FLYWHEEL_COAST_TIME_CONSTANT = 1.5; // s: unpowered FLOAT coast-down time constant
+        public static double FLYWHEEL_OBSERVER_BANDWIDTH = 35.0; // rad/s: higher tracks ball drops faster, lower filters 28-CPR noise more
 
         // ---- Turret ----
         // Angles are robot-relative radians: 0 = facing the front of the robot, positive = counter-clockwise.
