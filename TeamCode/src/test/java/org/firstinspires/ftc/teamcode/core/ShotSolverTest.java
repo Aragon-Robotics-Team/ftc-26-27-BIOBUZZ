@@ -16,20 +16,27 @@ import org.junit.Test;
 public class ShotSolverTest {
     private static final Pose TARGET = RobotConstants.Field.RED_HIVE_RIGHT_CELL; // opening faces -y
 
-    private double savedNearAngle, savedFarAngle, savedMaxVelocity;
+    private double savedNearAngle, savedFarAngle, savedMinAngle, savedMaxAngle, savedMaxVelocity;
 
     @Before
     public void save() {
         savedNearAngle = RobotConstants.Launcher.HOOD_PLAN_NEAR_ANGLE;
         savedFarAngle = RobotConstants.Launcher.HOOD_PLAN_FAR_ANGLE;
+        savedMinAngle = RobotConstants.Launcher.HOOD_MIN_ANGLE;
+        savedMaxAngle = RobotConstants.Launcher.HOOD_MAX_ANGLE;
         savedMaxVelocity = RobotConstants.Launcher.FLYWHEEL_MAX_VELOCITY;
-        RobotConstants.Launcher.FLYWHEEL_MAX_VELOCITY = 1e5; // don't let the flywheel's top speed decide these
+        // Don't let this robot's mechanical limits decide the general solver physics tests
+        RobotConstants.Launcher.HOOD_MIN_ANGLE = Math.toRadians(30);
+        RobotConstants.Launcher.HOOD_MAX_ANGLE = Math.toRadians(70);
+        RobotConstants.Launcher.FLYWHEEL_MAX_VELOCITY = 1e5;
     }
 
     @After
     public void restore() {
         RobotConstants.Launcher.HOOD_PLAN_NEAR_ANGLE = savedNearAngle;
         RobotConstants.Launcher.HOOD_PLAN_FAR_ANGLE = savedFarAngle;
+        RobotConstants.Launcher.HOOD_MIN_ANGLE = savedMinAngle;
+        RobotConstants.Launcher.HOOD_MAX_ANGLE = savedMaxAngle;
         RobotConstants.Launcher.FLYWHEEL_MAX_VELOCITY = savedMaxVelocity;
     }
 

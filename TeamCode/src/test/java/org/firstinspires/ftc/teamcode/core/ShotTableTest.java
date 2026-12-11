@@ -21,11 +21,17 @@ public class ShotTableTest {
 
     @Test
     public void interpolatesBetweenEntries() {
-        List<ShotTable.Entry> t = table(new double[] {60, 1500}, new double[] {40, 1300}, new double[] {80, 1800});
-        assertEquals(1300, ShotTable.velocityAt(t, 40), 1e-9);
-        assertEquals(1400, ShotTable.velocityAt(t, 50), 1e-9);
-        assertEquals(1650, ShotTable.velocityAt(t, 70), 1e-9);
-        assertEquals(1800, ShotTable.velocityAt(t, 80), 1e-9);
+        double savedMax = RobotConstants.Launcher.FLYWHEEL_MAX_VELOCITY;
+        try {
+            RobotConstants.Launcher.FLYWHEEL_MAX_VELOCITY = 2000;
+            List<ShotTable.Entry> t = table(new double[] {60, 1500}, new double[] {40, 1300}, new double[] {80, 1800});
+            assertEquals(1300, ShotTable.velocityAt(t, 40), 1e-9);
+            assertEquals(1400, ShotTable.velocityAt(t, 50), 1e-9);
+            assertEquals(1650, ShotTable.velocityAt(t, 70), 1e-9);
+            assertEquals(1800, ShotTable.velocityAt(t, 80), 1e-9);
+        } finally {
+            RobotConstants.Launcher.FLYWHEEL_MAX_VELOCITY = savedMax;
+        }
     }
 
     @Test
