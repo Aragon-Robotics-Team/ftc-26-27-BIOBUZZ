@@ -105,8 +105,8 @@ public class FieldPoses {
         allianceWallStart = poseFactory.of(RobotConstants.Field.WALL + RobotConstants.Field.ROBOT_LENGTH / 2, 36, 0);
 //         gardenLook = poseFactory.of(30, 16, 190);
         redLeftFlowerApproach = poseFactory.of(23,60.8,180);
-        redLeftFlowerIn = poseFactory.of(12.1, 60.2, 180);
-        redLeftFlowerOut = poseFactory.of(12.1, 62.2, 180);
+        redLeftFlowerIn = poseFactory.of(8.0, 70.4, 180);
+        redLeftFlowerOut = poseFactory.of(12.0, 70.4, 180);
         redLeftFlowerBackout = poseFactory.of(20.3, 60.8, 180);
         redFarFlowerApproach = poseFactory.of(48,110,90);
         redFarFlowerAdjust = poseFactory.of(62,115,90);

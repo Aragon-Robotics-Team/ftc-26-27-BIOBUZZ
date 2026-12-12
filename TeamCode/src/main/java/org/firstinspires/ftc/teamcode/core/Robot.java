@@ -299,6 +299,10 @@ public class Robot {
         Logger.recordOutput("Turret/onTarget", launcher.isTurretOnTarget());
         Logger.recordOutput("Turret/power", launcher.getTurretPower());
         Logger.recordOutput("Turret/encoderDeg", launcher.getEncoderDegrees());
+        if (launcher.isTurretPositionMode()) {
+            Logger.recordOutput("Turret/servoPosition", launcher.getTurretServoPosition());
+            Logger.recordOutput("Turret/rewraps", launcher.getTurretRewraps());
+        }
         Logger.recordOutput("Hood/targetDeg", Math.toDegrees(launcher.getHoodTarget()));
         Logger.recordOutput("Hood/estimateDeg", Math.toDegrees(launcher.getHoodAngle()));
         Logger.recordOutput("Hood/onTarget", launcher.isHoodOnTarget());

@@ -31,6 +31,7 @@ import java.util.List;
  * 2. I: only if the turret still stops short of the target. Raises I until it gets within the tolerance.
  *
  * The result prints as lines to paste into RobotConstants.Launcher. Check it in the Turret Tuner.
+ * Only for TURRET_MODE = CR_PID: in POSITION mode it does nothing (calibrate with the Turret Tuner instead).
  */
 @Configurable
 @TeleOp(name = "Turret Auto Tuner", group = "Tuning")
@@ -92,6 +93,16 @@ public class TurretAutoTuner extends LinearOpMode {
 
         // Before start the turret is unpowered: turning it CCW by hand should make the angle go up.
         // Read straight from the encoder, since launcher.update() would run the turret loop.
+        if (launcher.isTurretPositionMode()) {
+            // The Axons hold their own position in servo mode: there's no PID here to tune
+            while (!isStopRequested()) {
+                panels.addLine("Turret Auto Tuner is for TURRET_MODE = CR_PID only.");
+                panels.addLine("The turret is in POSITION mode: calibrate it with the Turret Tuner (triangle) instead.");
+                panels.update(telemetry);
+                sleep(100);
+            }
+            return;
+        }
         while (opModeInInit()) {
             panels.addLine("Turret Auto Tuner");
             panels.addLine("Turret near forward, nothing in its way. It will step " + Math.round(STEP_DEG / 2)

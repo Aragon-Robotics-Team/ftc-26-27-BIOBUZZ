@@ -11,15 +11,22 @@ import com.pedropathing.math.Velocity;
 import com.pedropathing.utils.Angle;
 import com.qualcomm.robotcore.hardware.AnalogInput;
 import com.qualcomm.robotcore.hardware.CRServo;
+import com.qualcomm.robotcore.hardware.CRServoImplEx;
 import com.qualcomm.robotcore.hardware.DcMotor;
 import com.qualcomm.robotcore.hardware.DcMotorEx;
+import com.qualcomm.robotcore.hardware.DcMotorSimple;
 import com.qualcomm.robotcore.hardware.HardwareMap;
+import com.qualcomm.robotcore.hardware.PwmControl;
 import com.qualcomm.robotcore.hardware.Servo;
+import com.qualcomm.robotcore.hardware.ServoControllerEx;
+import com.qualcomm.robotcore.hardware.ServoImplEx;
 import com.qualcomm.robotcore.hardware.VoltageSensor;
+import com.qualcomm.robotcore.hardware.configuration.typecontainers.ServoConfigurationType;
 import com.qualcomm.robotcore.util.ElapsedTime;
 import com.qualcomm.robotcore.util.Range;
 
 import org.firstinspires.ftc.robotcore.external.Telemetry;
+import org.firstinspires.ftc.teamcode.core.RobotConstants.Launcher.TurretMode;
 import org.firstinspires.ftc.teamcode.core.ShotSolver;
 import org.firstinspires.ftc.teamcode.core.ShotSolver.Shot;
 import org.firstinspires.ftc.teamcode.core.ShotTable;
@@ -30,8 +37,10 @@ import java.util.function.Supplier;
 /**
  * Turreted flywheel shooter with a moving hood. The flywheel holds its speed with our own loop
  * ({@link FlywheelController}, PIDF or bang-bang, see FLYWHEEL_CONTROL), not the hub's. The turret is two Axon servos
- * in CR mode on one pinion (1:1 to the turret), run by a PID loop on the angle from an analog absolute encoder
- * ({@link TurretEncoder} counts its wraps), plus a velocity feedforward so it can track a target while the robot moves.
+ * on one pinion (1:1 to the turret), with an analog absolute encoder for its angle ({@link TurretEncoder} counts its
+ * wraps). TURRET_MODE says how they're driven: POSITION (Axons in servo mode, each sent the target angle as a position,
+ * {@link TurretServoMap}; the encoder only reports where the turret got to), or CR_PID (Axons in CR mode, a PID loop
+ * on the encoder angle plus a velocity feedforward so it can track a target while the robot moves).
  * The hood is a positional servo; the code estimates where it has got to from HOOD_SPEED.
  * <p>
  * Aiming simulates every shot ({@link ShotSolver}). The flywheel's target speed is the plan: the speed for a shot with
@@ -58,7 +67,11 @@ public class Launcher implements Subsystem {
     }
 
     private final DcMotorEx flywheel;
-    private final CRServo turretLeft, turretRight;
+    // Read once: the servos are set up for one mode or the other
+    private final boolean positionMode = TURRET_MODE == TurretMode.POSITION;
+    private final CRServo turretLeft, turretRight;            // CR_PID mode, else null
+    private final ServoImplEx turretLeftPos, turretRightPos;  // POSITION mode, else null
+    private final Object turretLock = new Object();           // what turret commands require, in either mode
     private final AnalogInput turretEncoderInput;
     private final Servo hood;
     private final VoltageSensor battery;
@@ -83,6 +96,13 @@ public class Launcher implements Subsystem {
     private double turretWantedAngle = 0; // where the shot wants the turret, before clipping to the soft limits
     private double turretAngle = 0;
     private double turretPower = 0;
+    private double turretServoPosition = Double.NaN; // POSITION mode: the left servo's position last sent
+    private double turretRightSent = Double.NaN;      // ...and the right one's (with its trim)
+    private boolean turretRightLimp = false;          // the right servo's signal is off (TURRET_RIGHT_SERVO_ENABLED false)
+    private double turretCommanded = 0;               // POSITION mode: the angle the servos were last sent
+    private final ElapsedTime turretHeld = new ElapsedTime(); // since turretCommanded last moved more than a little
+    private int turretRewraps = 0;
+    private boolean turretRewrapEnabled = true;
 
     // ---- Hood ----
     private double hoodTarget = (HOOD_MIN_ANGLE + HOOD_MAX_ANGLE) / 2; // launch angle commanded
@@ -125,10 +145,16 @@ public class Launcher implements Subsystem {
         flywheel.setMode(DcMotor.RunMode.RUN_WITHOUT_ENCODER);
         battery = hardwareMap.voltageSensor.iterator().next();
 
-        turretLeft = hardwareMap.get(CRServo.class, TURRET_LEFT_SERVO_NAME);
-        turretRight = hardwareMap.get(CRServo.class, TURRET_RIGHT_SERVO_NAME);
-        turretLeft.setDirection(TURRET_LEFT_DIRECTION);
-        turretRight.setDirection(TURRET_RIGHT_DIRECTION);
+        if (positionMode) {
+            turretLeft = turretRight = null;
+            turretLeftPos = positionServo(hardwareMap, TURRET_LEFT_SERVO_NAME, TURRET_LEFT_DIRECTION);
+            turretRightPos = positionServo(hardwareMap, TURRET_RIGHT_SERVO_NAME, TURRET_RIGHT_DIRECTION);
+        } else {
+            turretLeftPos = turretRightPos = null;
+            turretLeft = crServo(hardwareMap, TURRET_LEFT_SERVO_NAME, TURRET_LEFT_DIRECTION);
+            turretRight = crServo(hardwareMap, TURRET_RIGHT_SERVO_NAME, TURRET_RIGHT_DIRECTION);
+        }
+        // Nothing is sent to the turret servos until start(): unpowered in INIT, so it can be turned by hand
         turretEncoderInput = hardwareMap.get(AnalogInput.class, TURRET_ENCODER_NAME);
         // The encoder is absolute within a wrap: assume the turret starts within ±60° of forward, unless the OpMode
         // says otherwise with setCurrentTurretAngle() (e.g. TeleOp after Auto)
@@ -137,6 +163,43 @@ public class Launcher implements Subsystem {
         lastTurretAngle = turretAngle;
 
         hood = hardwareMap.get(Servo.class, HOOD_SERVO_NAME);
+    }
+
+    // ---- Turret servos, whichever way the Driver Station configures them ----
+
+    /** The hub's servo controller and port for a configured servo, whether set up as a CR servo or a servo. */
+    private static ServoControllerEx controllerOf(HardwareMap hardwareMap, String name, int[] port) {
+        CRServo cr = hardwareMap.tryGet(CRServo.class, name);
+        if (cr != null) {
+            port[0] = cr.getPortNumber();
+            return (ServoControllerEx) cr.getController();
+        }
+        Servo servo = hardwareMap.get(Servo.class, name);
+        port[0] = servo.getPortNumber();
+        return (ServoControllerEx) servo.getController();
+    }
+
+    /** A turret servo as a positional servo (POSITION mode), on the Axon's full pulse range. */
+    private static ServoImplEx positionServo(HardwareMap hardwareMap, String name, DcMotorSimple.Direction direction) {
+        int[] port = new int[1];
+        ServoControllerEx controller = controllerOf(hardwareMap, name, port);
+        ServoImplEx servo = new ServoImplEx(controller, port[0],
+                direction == DcMotorSimple.Direction.REVERSE ? Servo.Direction.REVERSE : Servo.Direction.FORWARD,
+                ServoConfigurationType.getStandardServoType());
+        servo.setPwmRange(new PwmControl.PwmRange(TURRET_SERVO_PWM_LOW_US, TURRET_SERVO_PWM_HIGH_US));
+        return servo;
+    }
+
+    /** A turret servo as a CR servo (CR_PID mode). */
+    private static CRServo crServo(HardwareMap hardwareMap, String name, DcMotorSimple.Direction direction) {
+        CRServo cr = hardwareMap.tryGet(CRServo.class, name);
+        if (cr == null) {
+            int[] port = new int[1];
+            ServoControllerEx controller = controllerOf(hardwareMap, name, port);
+            cr = new CRServoImplEx(controller, port[0], ServoConfigurationType.getStandardServoType());
+        }
+        cr.setDirection(direction);
+        return cr;
     }
 
     // ---- Flywheel commands ----
@@ -241,7 +304,7 @@ public class Launcher implements Subsystem {
         return Command.build()
                 .setStart(() -> setTurretTarget(angle, 0))
                 .setDone(this::isTurretOnTarget)
-                .requiring(turretLeft);
+                .requiring(turretLock);
     }
 
     /** Move the hood to a launch angle (radians, kept to the hood range). Finishes once it's there. */
@@ -281,7 +344,7 @@ public class Launcher implements Subsystem {
             turretTargetRate = 0;
             turretShot = null;
             hoodShot = null;
-        }).requiring(turretLeft, hood);
+        }).requiring(turretLock, hood);
     }
 
     /** @param direction +1 left (CCW), -1 right */
@@ -538,16 +601,37 @@ public class Launcher implements Subsystem {
 
     /**
      * Power straight to both turret servos, no PID: for the Turret Auto Tuner's friction test. Don't call update()
-     * while using it (update() runs the PID, which sets the power again).
+     * while using it (update() runs the PID, which sets the power again). Does nothing in POSITION mode.
      */
     public void setTurretPowerDirect(double power) {
         setTurretPower(power);
     }
 
     private void setTurretPower(double power) {
+        if (positionMode) return;
         turretPower = power;
         turretLeft.setPower(power);
         turretRight.setPower(power);
+    }
+
+    /** Whether the turret runs in POSITION mode (Axons in servo mode) rather than CR_PID. */
+    public boolean isTurretPositionMode() {
+        return positionMode;
+    }
+
+    /** POSITION mode: the left servo's position last sent (0..1), NaN before the first or in CR_PID mode. */
+    public double getTurretServoPosition() {
+        return turretServoPosition;
+    }
+
+    /** POSITION mode: re-pick the encoder's wrap from the commanded angle (on by default; the tuner's calibration turns it off). */
+    public void setTurretRewrapEnabled(boolean enabled) {
+        turretRewrapEnabled = enabled;
+    }
+
+    /** POSITION mode: how many times the encoder's wrap was re-picked from where the servos hold the turret. */
+    public int getTurretRewraps() {
+        return turretRewraps;
     }
 
     @Override
@@ -559,6 +643,12 @@ public class Launcher implements Subsystem {
         turretIntegral = 0;
         lastTurretError = 0;
         lastTurretAngle = turretAngle;
+        if (positionMode) {
+            // The first update sends both servos a position, then turns their signal on: not here, or they'd jump to
+            // whatever pulse the hub last had before being told where to go
+            turretServoPosition = turretRightSent = Double.NaN;
+            turretHeld.reset();
+        }
         hoodTimer.reset();
         // No feedback from the hood servo: assume it's where it was last sent (or about to be, at the first start)
         hoodEstimate = hoodTarget;
@@ -588,6 +678,72 @@ public class Launcher implements Subsystem {
     }
 
     private void updateTurret() {
+        if (positionMode) updateTurretPosition();
+        else updateTurretPid();
+    }
+
+    /**
+     * POSITION mode: send the servos the target angle (plus TURRET_SERVO_LEAD_S of its motion, for their lag). The
+     * servos hold it with their own loop; the encoder only reports where the turret got to.
+     * The encoder is only absolute within 120° of turret, and a servo swinging at full speed through a slow loop can
+     * make it miss a wrap: then, with the target held a moment, the reading is off from the commanded angle by about a
+     * multiple of 120°, and the wrap is re-picked nearest where the servos hold the turret.
+     */
+    private void updateTurretPosition() {
+        double dt = turretTimer.seconds();
+        turretTimer.reset();
+        if (dt > 0) turretVelocity = (turretAngle - lastTurretAngle) / dt;
+        lastTurretAngle = turretAngle;
+
+        double angle = Range.clip(turretTargetAngle + turretTargetRate * TURRET_SERVO_LEAD_S,
+                TURRET_MIN_ANGLE, TURRET_MAX_ANGLE);
+        if (Math.abs(angle - turretCommanded) > Math.toRadians(2)) turretHeld.reset();
+        turretCommanded = angle;
+        sendTurretPosition(TurretServoMap.position(angle, TURRET_SERVO_ZERO_POSITION, TURRET_SERVO_DEG_PER_UNIT));
+
+        double error = turretAngle - turretCommanded;
+        double wraps = Math.round(error / TURRET_WRAP);
+        if (turretRewrapEnabled && wraps != 0 && turretHeld.seconds() > TURRET_REWRAP_HOLD_S
+                && Math.abs(error - wraps * TURRET_WRAP) < TURRET_REWRAP_WINDOW) {
+            turretEncoder.resetNear(turretCommanded);
+            turretAngle = readTurretAngle();
+            lastTurretAngle = turretAngle;
+            turretRewraps++;
+        }
+    }
+
+    // One encoder wrap, in turret radians, and how close to a whole number of them an error has to be to count as one
+    private static final double TURRET_WRAP = 2 * Math.PI / TURRET_ENCODER_RATIO;
+    private static final double TURRET_REWRAP_WINDOW = Math.toRadians(25);
+    private static final double TURRET_REWRAP_HOLD_S = 0.5;
+
+    /** Both servos to a position; only when it moved more than TURRET_SERVO_RESEND_DEG (servo writes cost loop time). */
+    private void sendTurretPosition(double position) {
+        double resend = TURRET_SERVO_RESEND_DEG / Math.abs(TURRET_SERVO_DEG_PER_UNIT);
+        if (Double.isNaN(turretServoPosition) || Math.abs(position - turretServoPosition) >= resend) {
+            boolean first = Double.isNaN(turretServoPosition);
+            turretLeftPos.setPosition(position);
+            // The SDK skips resending a position it already sent, and with it the signal coming back on after stop()
+            if (first) turretLeftPos.setPwmEnable();
+            turretServoPosition = position;
+        }
+        if (TURRET_RIGHT_SERVO_ENABLED) {
+            double right = Range.clip(turretServoPosition + TURRET_RIGHT_SERVO_TRIM, 0, 1);
+            if (Double.isNaN(turretRightSent) || turretRightLimp || Math.abs(right - turretRightSent) > 1e-4) {
+                turretRightPos.setPosition(right);
+                turretRightPos.setPwmEnable();
+                turretRightLimp = false;
+                turretRightSent = right;
+            }
+        } else if (!turretRightLimp) {
+            turretRightPos.setPwmDisable(); // limp, so it doesn't fight the left one
+            turretRightLimp = true;
+            turretRightSent = Double.NaN;
+        }
+    }
+
+    /** CR_PID mode: PID + kS + velocity feedforward on the encoder angle, as power to both CR servos. */
+    private void updateTurretPid() {
         double dt = turretTimer.seconds();
         turretTimer.reset();
         if (dt <= 0) return;
@@ -630,7 +786,15 @@ public class Launcher implements Subsystem {
         targetVelocity = 0;
         flywheelPower = 0;
         flywheel.setPower(0);
-        setTurretPower(0);
+        if (positionMode) {
+            // Limp, as the CR servos are at zero power
+            turretLeftPos.setPwmDisable();
+            turretRightPos.setPwmDisable();
+            turretRightLimp = true;
+            turretServoPosition = turretRightSent = Double.NaN;
+        } else {
+            setTurretPower(0);
+        }
         // The hood servo holds its last position
     }
 
@@ -648,7 +812,13 @@ public class Launcher implements Subsystem {
         }
         telemetry.addData("Turret turn speed target / actual (deg/s)", "%.0f / %.0f",
                 Math.toDegrees(turretTargetRate), Math.toDegrees(turretVelocity));
-        telemetry.addData("Turret power", "%.2f", turretPower);
+        if (positionMode) {
+            telemetry.addData("Turret servo (POSITION)", "%.3f%s, rewraps %d", turretServoPosition,
+                    TURRET_RIGHT_SERVO_ENABLED ? String.format(", right %.3f", turretRightSent) : ", right off",
+                    turretRewraps);
+        } else {
+            telemetry.addData("Turret power", "%.2f", turretPower);
+        }
         telemetry.addData("Turret encoder", "%.1f° (%.3f V)", getEncoderDegrees(), encoderVolts);
         telemetry.addData("Hood target / estimate (deg)", "%.1f / %.1f   servo %.3f",
                 Math.toDegrees(hoodTarget), Math.toDegrees(hoodEstimate), hoodPosition(hoodTarget));

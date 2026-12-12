@@ -123,7 +123,7 @@ public class RobotConstants {
 
         // Aim from the up cell's tags (core.AimCorrection): where the Limelight sees them against where the pose puts
         // them moves the aim target by the difference. The pose itself isn't changed. Off: aim from the pose alone
-        public static boolean AIM_FROM_TAGS = false;
+        public static boolean AIM_FROM_TAGS = true;
         public static double AIM_SMOOTHING = 0.3;         // share of each new frame's offset taken (1: latest frame only)
         public static double MAX_AIM_CORRECTION = 12;     // inches: a frame saying the pose is further off is a misread
         public static double AIM_HEIGHT_TOLERANCE = 6;    // inches: an up-cell tag further off in height = hive tipped
@@ -349,6 +349,39 @@ public class RobotConstants {
         // pinion, so the same power turns them the same way: same direction (confirmed by the team, Dec 3). Keep the
         // two equal. If + power turns the turret clockwise (it must turn CCW), flip BOTH together; set
         // TURRET_ENCODER_REVERSED separately so the angle goes up CCW.
+        /** How the two turret Axons are driven. */
+        public enum TurretMode {
+            CR_PID,  // Axons programmed in continuous rotation mode; our PID on the analog encoder (TURRET_KP...)
+            POSITION // Axons programmed in servo mode; each is sent the target angle as a position, and its own loop holds it
+        }
+        // Dec 11: POSITION. In CR mode the turret either stalled 20-35° short of target (kS 0) or wiggled around it
+        // (auto-tuned kS), with friction that grows with turret angle (TeleOp logs, Dec 11). The gearing is 1:1, so the
+        // 315° of travel fits inside the Axon's programmable range (up to 355°). Read once, when the Launcher is built.
+        public static TurretMode TURRET_MODE = TurretMode.POSITION;
+        // ---- POSITION mode ----
+        // Program BOTH Axons the same (Axon programmer: servo mode, the same range and center, e.g. 355°), or they fight
+        // each other through the shared pinion (buzzing, heat). The Driver Station config can stay ContinuousRotationServo:
+        // the Launcher drives the same ports as positional servos.
+        // Servo position (0..1) with the turret facing straight forward, and turret degrees per 1.0 of servo position
+        // (negative if a higher position turns it clockwise). Measure both with the Turret Tuner's calibration
+        // (triangle). Starting guess: a 355° range centered on the middle of travel (-22.5°): 0.5 + 22.5 / 355.
+        // TODO: calibrate on the robot
+        public static double TURRET_SERVO_ZERO_POSITION = 0.4950;
+        public static double TURRET_SERVO_DEG_PER_UNIT = 337.6;
+        // Added to the right servo's position only, to stop the two fighting if their programming doesn't quite match:
+        // with the turret holding, nudge it until neither servo buzzes or warms up
+        public static double TURRET_RIGHT_SERVO_TRIM = 0;
+        // false: only the left servo is driven; the right one gets no signal and goes limp (if the two still fight)
+        public static boolean TURRET_RIGHT_SERVO_ENABLED = true;
+        // Pulse widths for servo positions 0 and 1. The SDK's default is 600-2400 µs; Axons use 500-2500 µs for their
+        // full programmed range. TODO: check against the Axon programmer's settings
+        public static double TURRET_SERVO_PWM_LOW_US = 500;
+        public static double TURRET_SERVO_PWM_HIGH_US = 2500;
+        // Aim this far ahead along the target's motion, for the servo's lag while tracking (seconds). 0: off. TODO: tune
+        public static double TURRET_SERVO_LEAD_S = 0;
+        // Don't resend a position that moved less than this: servo writes are separate hub commands (loop time)
+        public static double TURRET_SERVO_RESEND_DEG = 0.2;
+        // ---- Both modes ----
         public static String TURRET_LEFT_SERVO_NAME = "turretLeft";
         public static String TURRET_RIGHT_SERVO_NAME = "turretRight";
         public static DcMotorSimple.Direction TURRET_LEFT_DIRECTION = DcMotorSimple.Direction.FORWARD;
@@ -374,6 +407,7 @@ public class RobotConstants {
         // still centered in the Dec 3 CAD)
         public static double TURRET_OFFSET_X = 0;
         public static double TURRET_OFFSET_Y = 0;
+        // ---- CR_PID mode only (TURRET_KP .. TURRET_MAX_POWER, TURRET_KV); unused in POSITION mode ----
         // Starting points for the CR servos, NOT tuned: the old values were for the geared motor, about 4x faster.
         // Run the Turret Auto Tuner, then check in the Turret Tuner. TODO: tune
         public static double TURRET_KP = 0.2;         // power per radian of error

@@ -1,0 +1,50 @@
+package org.firstinspires.ftc.teamcode.subsystems;
+
+/**
+ * Turret angle to servo position and back, for the turret's Axons in servo (POSITION) mode. The gearing is 1:1, so
+ * the mapping is a straight line: position = zero + degrees / degPerUnit, where zero is the servo position with the
+ * turret facing forward and degPerUnit the turret degrees per 1.0 of servo position (negative if a higher position turns
+ * it clockwise). {@link #calibrate} finds both from two positions and the angles the encoder read there. No hardware, so
+ * it's unit tested.
+ */
+public final class TurretServoMap {
+    private TurretServoMap() {}
+
+    /** Servo position for a turret angle (radians), kept to 0..1. */
+    public static double position(double angleRadians, double zero, double degPerUnit) {
+        return clip01(zero + Math.toDegrees(angleRadians) / degPerUnit);
+    }
+
+    /** Turret angle (radians) the servo is sent to at a position: the inverse of {@link #position}. */
+    public static double angle(double position, double zero, double degPerUnit) {
+        return Math.toRadians((position - zero) * degPerUnit);
+    }
+
+    /** What {@link #calibrate} found. */
+    public static final class Calibration {
+        public final double zero, degPerUnit;
+
+        Calibration(double zero, double degPerUnit) {
+            this.zero = zero;
+            this.degPerUnit = degPerUnit;
+        }
+    }
+
+    /**
+     * The line through two (servo position, measured turret angle) points, or null if the two positions are the same or
+     * the turret didn't move between them.
+     *
+     * @param angle1Radians where the encoder put the turret with the servos at position1
+     */
+    public static Calibration calibrate(double position1, double angle1Radians, double position2, double angle2Radians) {
+        double dp = position2 - position1;
+        double dDeg = Math.toDegrees(angle2Radians - angle1Radians);
+        if (Math.abs(dp) < 1e-6 || Math.abs(dDeg) < 1e-3) return null;
+        double degPerUnit = dDeg / dp;
+        return new Calibration(position1 - Math.toDegrees(angle1Radians) / degPerUnit, degPerUnit);
+    }
+
+    private static double clip01(double x) {
+        return Math.max(0, Math.min(1, x));
+    }
+}
