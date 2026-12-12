@@ -46,6 +46,7 @@ public abstract class AutoRoutine {
     protected final ElapsedTime autoClock = new ElapsedTime();
     /** What shootUpCellFromFlowerSide last decided, for telemetry. */
     private String hiveCheck = null;
+    private Hive lastFlowerSideShot = null;
 
     protected AutoRoutine(Robot robot, Alliance alliance) {
         this.robot = robot;
@@ -101,6 +102,24 @@ public abstract class AutoRoutine {
     }
 
     /**
+     * Down the middle under the hive, flowerLaunch to gardenCenterLine: sideways (flowerLaunch's heading) the whole way
+     * under, turning to gardenCenterLine's heading only once past the hive's feet (underHiveAudienceEnd). Dec 12:
+     * turning while under it hit the hive's mounts.
+     */
+    protected Command downUnderHive() {
+        return sequential(
+                follow(follower, lineBetween(poses.flowerLaunch, poses.underHiveAudienceEnd)),
+                follow(follower, lineBetween(poses.underHiveAudienceEnd, poses.gardenCenterLine)));
+    }
+
+    /** {@link #downUnderHive()} the other way: turn sideways before going under, gardenCenterLine to flowerLaunch. */
+    protected Command upUnderHive() {
+        return sequential(
+                follow(follower, lineBetween(poses.gardenCenterLine, poses.underHiveAudienceEnd)),
+                follow(follower, lineBetween(poses.underHiveAudienceEnd, poses.flowerLaunch)));
+    }
+
+    /**
      * Intake a flower's pollen (FieldPoses' Approach / Out / In for it), from and back to its Approach spot: to Out,
      * push in toward In for up to FLOWER_PUSH_MS (In is past where the robot can get to), hold there FLOWER_INTAKE_MS
      * with the intake on, back out to Out, then to Approach.
@@ -138,6 +157,15 @@ public abstract class AutoRoutine {
      * </ul>
      */
     protected Command shootUpCellFromFlowerSide(Command afterRightShot) {
+        return shootUpCellFromFlowerSide(afterRightShot, true);
+    }
+
+    /**
+     * {@link #shootUpCellFromFlowerSide(Command)}; with {@code comeBack} false, after a RIGHT shot it ends there at
+     * rightLaunch (no crossing back, no parking) and the routine carries on from there: for one whose next stop is
+     * on the audience side. {@link #lastFlowerSideShot()} says which cell it shot.
+     */
+    protected Command shootUpCellFromFlowerSide(Command afterRightShot, boolean comeBack) {
         return sequential(
                 waitUntil(() -> MatchState.hive == Hive.RIGHT || robot.hiveVision.secondsSinceReadUp(Hive.LEFT) < AUTO_HIVE_FRESH_S)
                         .raceWith(waitMs((long) AUTO_HIVE_LOOK_MS)),
@@ -148,15 +176,18 @@ public abstract class AutoRoutine {
                     boolean leftSeen = robot.hiveVision.secondsSinceReadUp(Hive.LEFT) < AUTO_HIVE_FRESH_S;
                     if (!cameraWorking) {
                         hiveCheck = "hive check: no camera, assuming LEFT up";
+                        lastFlowerSideShot = Hive.LEFT;
                         return robot.shoot();
                     }
                     if (MatchState.hive == Hive.LEFT && leftSeen) {
                         hiveCheck = "hive check: LEFT up (tags seen), shooting here";
+                        lastFlowerSideShot = Hive.LEFT;
                         return robot.shoot();
                     }
                     hiveCheck = MatchState.hive == Hive.RIGHT ? "hive check: camera reads RIGHT up, crossing"
                             : "hive check: no LEFT tags, RIGHT must be up, crossing";
-                    return shootRightAcrossTheField(afterRightShot);
+                    lastFlowerSideShot = Hive.RIGHT;
+                    return shootRightAcrossTheField(afterRightShot, comeBack);
                 })
         );
     }
@@ -166,15 +197,25 @@ public abstract class AutoRoutine {
         return shootUpCellFromFlowerSide(instant(() -> {}));
     }
 
-    private Command shootRightAcrossTheField(Command afterRightShot) {
+    /** Which cell the last shootUpCellFromFlowerSide shot (LEFT from the flower side, RIGHT across); null before. */
+    protected Hive lastFlowerSideShot() {
+        return lastFlowerSideShot;
+    }
+
+    private Command shootRightAcrossTheField(Command afterRightShot, boolean comeBack) {
         return sequential(
                 robot.setHive(Hive.RIGHT),
                 follow(follower, lineBetween(poses.flowerLaunchHeading, poses.flowerLaunch)),
-                follow(follower, lineBetween(poses.flowerLaunch, poses.gardenCenterLine)),
+                // Sideways under the hive, turning only once out (it hit the hive's mounts turning under it)
+                downUnderHive(),
                 follow(follower, lineBetween(poses.gardenCenterLine, poses.rightLaunch)),
                 robot.shoot(),
                 afterRightShot,
                 lazy(() -> {
+                    if (!comeBack) {
+                        hiveCheck = "hive check: shot RIGHT, staying on the audience side";
+                        return instant(() -> {});
+                    }
                     if (autoClock.seconds() > AUTO_CROSS_BACK_LATEST_S) {
                         hiveCheck = "hive check: shot RIGHT, too late to go back: parked";
                         return sequential(
@@ -184,7 +225,7 @@ public abstract class AutoRoutine {
                     hiveCheck = "hive check: shot RIGHT, back to the flower side";
                     return sequential(
                             follow(follower, lineBetween(poses.rightLaunch, poses.gardenCenterLine)),
-                            follow(follower, lineBetween(poses.gardenCenterLine, poses.flowerLaunch)),
+                            upUnderHive(),
                             follow(follower, lineBetween(poses.flowerLaunch, poses.flowerLaunchHeading)));
                 })
         );

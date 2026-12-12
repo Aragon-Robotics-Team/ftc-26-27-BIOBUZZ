@@ -10,6 +10,7 @@ import static com.pedropathing.ivy.groups.Groups.parallel;
 import static com.pedropathing.ivy.groups.Groups.sequential;
 // import static com.pedropathing.ivy.pedro.PedroCommands.follow;
 import static org.firstinspires.ftc.teamcode.core.RobotConstants.Gate.AUTO_PULSES;
+import static org.firstinspires.ftc.teamcode.core.RobotConstants.Gate.AUTO_PRELOAD_FEED_MS;
 import static org.firstinspires.ftc.teamcode.core.RobotConstants.Gate.AUTO_PULSE_GAP_MS;
 import static org.firstinspires.ftc.teamcode.core.RobotConstants.Gate.AUTO_SHOOT_MS;
 import static org.firstinspires.ftc.teamcode.core.RobotConstants.Intake.PULSE_MS;
@@ -62,6 +63,9 @@ public class Robot {
      * the turret's target and kept it oscillating ±10° at the first shot (Auto log, Nov 14 14:14).
      */
     public boolean velocityCompensation = true;
+
+    /** Hold the flywheel at this speed (ticks/sec) in enableFlywheel() instead of the shot's; 0: the shot's. Auto sets it. */
+    public double fixedFlywheelSpeed = 0;
 
     private final List<LynxModule> hubs;
     private final Object pulseLock = new Object(); // a new pulse interrupts one still running
@@ -144,6 +148,7 @@ public class Robot {
      * Limelight's correction). Runs until launcher.idle().
      */
     public Command enableFlywheel() {
+        if (fixedFlywheelSpeed > 0) return launcher.holdVelocity(() -> fixedFlywheelSpeed);
         return launcher.enableFlywheel(drivebase::getPose, this::aimVelocity, this::hiveCell);
     }
 
@@ -209,11 +214,24 @@ public class Robot {
      * mode, so it's still intaking after the shot.
      */
     public Command shoot() {
+        return shoot(0);
+    }
+
+    /**
+     * {@link #shoot()} for the preloads: the gate opens with the intake feeding in for AUTO_PRELOAD_FEED_MS before the
+     * first pulse. Dec 12: with the intake still off from init, a pulse as the gate opened pushed the preloads back out
+     * the front.
+     */
+    public Command shootPreloads() {
+        return shoot((long) AUTO_PRELOAD_FEED_MS);
+    }
+
+    private Command shoot(long feedFirstMs) {
         return sequential(
                 waitUntil(launcher::isAimedAndAtSpeed).raceWith(waitMs(2000)),
                 startShooting(),
-                // The gate stays open AUTO_SHOOT_MS; the pulses run inside it
-                deadline(waitMs(AUTO_SHOOT_MS), pulses()),
+                // The gate stays open AUTO_SHOOT_MS; the pulses run inside it (after feeding in feedFirstMs)
+                deadline(waitMs(AUTO_SHOOT_MS + feedFirstMs), sequential(waitMs(feedFirstMs), pulses())),
                 stopShooting()
         );
     }

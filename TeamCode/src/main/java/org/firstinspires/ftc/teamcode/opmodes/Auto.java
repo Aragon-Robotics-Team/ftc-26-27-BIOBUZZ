@@ -16,6 +16,7 @@ import org.firstinspires.ftc.teamcode.core.MatchState;
 import org.firstinspires.ftc.teamcode.core.Robot;
 import org.firstinspires.ftc.teamcode.core.RobotConstants;
 import org.firstinspires.ftc.teamcode.routines.AutoRoutine;
+import org.firstinspires.ftc.teamcode.subsystems.Launcher;
 import org.firstinspires.ftc.teamcode.routines.Routines;
 import org.firstinspires.ftc.teamcode.util.Html;
 import org.firstinspires.ftc.teamcode.util.MatchLog;
@@ -100,7 +101,14 @@ public class Auto extends OpMode {
         routine.setUp();
 
         robot.start();
-        robot.launcher.setHoodNudge(Math.toRadians(RobotConstants.Launcher.AUTO_HOOD_OFFSET_DEG));
+        if (RobotConstants.Launcher.AUTO_FIXED_HOOD) {
+            // One hood angle for every Auto shot (the offset doesn't apply to a held hood)
+            // The setting is the hood from vertical (the team's 15°..35°); the code works in launch angle, 90° minus it
+            robot.launcher.setHoodOverride(Math.toRadians(90 - RobotConstants.Launcher.AUTO_HOOD_FROM_VERTICAL_DEG));
+        } else {
+            robot.launcher.setHoodNudge(Math.toRadians(RobotConstants.Launcher.AUTO_HOOD_OFFSET_DEG));
+        }
+        robot.fixedFlywheelSpeed = RobotConstants.Launcher.AUTO_FLYWHEEL_SPEED;
         robot.launcher.setTurretNudge(Math.toRadians(RobotConstants.Launcher.AUTO_TURRET_OFFSET_DEG));
         // Every run is logged for the path planner (tools/path-planner, Logs tab)
         pathLog = PathLog.start(hardwareMap, follower, selected.toString(), MatchState.alliance);
@@ -124,6 +132,11 @@ public class Auto extends OpMode {
                 + Html.GAP + bold("Hive: " + MatchState.hive));
         telemetry.addLine(String.format("Pose  x %.1f  y %.1f  h %.0f°", pose.x(), pose.y(), Math.toDegrees(pose.heading())));
         telemetry.addLine("Follower " + follower.mode());
+        // Which hood code is running (Dec 12: fixed Auto hood): "FIXED 18.0° from vertical (72.0° launch) servo 0.644"
+        double hood = robot.launcher.getHoodTarget();
+        telemetry.addLine(String.format("Hood  %s %.1f° from vertical (%.1f° launch)  servo %.3f",
+                RobotConstants.Launcher.AUTO_FIXED_HOOD ? "FIXED" : "auto", 90 - Math.toDegrees(hood),
+                Math.toDegrees(hood), Launcher.hoodPosition(hood)));
         if (running.status() != null) telemetry.addLine("Doing  " + running.status());
         double loopMs = loopTimer.milliseconds();
         loopTimer.reset();

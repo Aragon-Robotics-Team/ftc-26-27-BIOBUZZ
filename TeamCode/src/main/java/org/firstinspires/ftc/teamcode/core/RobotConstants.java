@@ -75,6 +75,10 @@ public class RobotConstants {
         // opens and each next one AUTO_PULSE_GAP_MS after the one before, all inside AUTO_SHOOT_MS
         public static int AUTO_PULSES = 2;
         public static double AUTO_PULSE_GAP_MS = 400;
+        // Dec 12: the preload shot (Robot.shootPreloads) feeds in this long with the gate open before its first pulse:
+        // the intake was off, and a pulse right as the gate opened pushed the preloads out the front. Added to
+        // AUTO_SHOOT_MS for that shot
+        public static double AUTO_PRELOAD_FEED_MS = 400;
     }
 
     /**
@@ -569,6 +573,15 @@ public class RobotConstants {
         // press = 1°). Read when Auto starts. -3 was still too high (preloads). Back to 0 once the table has entries
         // saved at Auto's own launch spots
         public static double AUTO_HOOD_OFFSET_DEG = -9;
+        // Dec 12: with AUTO_FIXED_HOOD every Auto shot holds the hood at AUTO_HOOD_FROM_VERTICAL_DEG and
+        // AUTO_HOOD_OFFSET_DEG isn't used. False: the table / model's hood plus the offset.
+        // Careful, two scales: the team measures the HOOD from vertical, 15° (min, servo 0.72) to 35° (max, servo 0.21);
+        // the code's HOOD_MIN / MAX_ANGLE are the LAUNCH angle above horizontal, 90° minus that: 75° to 55°. So the
+        // team's min is the code's max. 18° from vertical = a 72° launch (servo 0.644)
+        public static boolean AUTO_FIXED_HOOD = true;
+        public static double AUTO_HOOD_FROM_VERTICAL_DEG = 22;
+        // Fixed Auto flywheel speed (ticks/sec). 0 = from the shot table / model as now (Dec 12: that speed is good)
+        public static double AUTO_FLYWHEEL_SPEED = 0;
         // Dec 12: Auto's turret aimed too far right: it starts this many degrees off the aim, like the TeleOp operator's
         // turret nudge (+ left / counter-clockwise, - right; 1 TeleOp press = TURRET_NUDGE, 1°). Read when Auto starts
         public static double AUTO_TURRET_OFFSET_DEG = 3;

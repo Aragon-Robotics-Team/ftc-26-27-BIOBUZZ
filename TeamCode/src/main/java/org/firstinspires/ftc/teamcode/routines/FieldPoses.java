@@ -35,6 +35,13 @@ public class FieldPoses {
 
     /** Lines up to travel through the middle of the hive on the garden side of red. **/
     public final Pose gardenCenterLine;
+    /**
+     * Audience end of the drive under the hive, at flowerLaunch's sideways heading (0°): crossings (AutoRoutine
+     * downUnderHive / upUnderHive) keep that heading the whole way under and only turn between here and
+     * gardenCenterLine. Dec 12: turning under the hive hit its mounts. y = 36: the corners sweep about 11.8 in while
+     * turning, and the hive's feet end at y = 51.5.
+     */
+    public final Pose underHiveAudienceEnd;
     /** Position to exit after pollen from flower is knocked out. **/
     public final Pose flowerLaunch;
     public final Pose flowerLaunchHeading;
@@ -95,6 +102,7 @@ public class FieldPoses {
         bottomPark = poseFactory.of(10.5389, 96.1701, 0);
         topPark = poseFactory.of(11.4049, 124.6458, 0);
         gardenCenterLine = poseFactory.of(63.5, 25, 90);
+        underHiveAudienceEnd = poseFactory.of(63.5, 36, 0);
         flowerLaunch = poseFactory.of(63.5, 120, 0);
         flowerLaunchHeading = poseFactory.of(59.808, 125, 0);
         flowerIntake = poseFactory.of(51, 131, 95);

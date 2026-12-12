@@ -53,10 +53,6 @@ public class TwoCycleGardenPark extends AutoRoutine {
         return line(poses.gardenIntake, poses.gardenCenterLine).linear(poses.gardenIntake, poses.gardenCenterLine);
     }
 
-    private Path centerLineToFlowerLaunch() {
-        return line(poses.gardenCenterLine, poses.flowerLaunch).linear(poses.gardenCenterLine, poses.flowerLaunch);
-    }
-
     private Path adjustFarLaunch() {
         return line(poses.flowerLaunch, poses.flowerLaunchHeading).linear(poses.flowerLaunch, poses.flowerLaunchHeading);
     }
@@ -70,7 +66,7 @@ public class TwoCycleGardenPark extends AutoRoutine {
         Command cycles = sequential(
                 // Preloads
                 follow(follower, startToLaunch()),
-                robot.shoot(),
+                robot.shootPreloads(),
                 // Tip
                 robot.flipHive(),
 
@@ -85,8 +81,8 @@ public class TwoCycleGardenPark extends AutoRoutine {
                 waitMs(1000),
                 follow(follower, gardenToCenterLine()),
 
-                // Up the middle to the other side and shoot the garden pollen
-                follow(follower, centerLineToFlowerLaunch()),
+                // Up the middle to the other side and shoot the garden pollen (sideways under the hive, no turning)
+                upUnderHive(),
                 follow(follower, adjustFarLaunch()),
                 // Into LEFT if the preloads tipped the hive, else across to RIGHT and back
                 shootUpCellFromFlowerSide(),

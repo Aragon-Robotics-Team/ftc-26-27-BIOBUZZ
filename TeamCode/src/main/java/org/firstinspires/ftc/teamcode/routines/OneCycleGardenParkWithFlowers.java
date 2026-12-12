@@ -94,7 +94,7 @@ public class OneCycleGardenParkWithFlowers extends AutoRoutine {
                 robot.intake.intake(),
                 follow(follower, startToLaunch()),
                 waitMs(2000),
-                robot.shoot(),
+                robot.shootPreloads(),
                 // Tip
                 robot.flipHive(),
 

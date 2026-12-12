@@ -41,7 +41,7 @@ public class ThreeCycleGardenFlowerPark extends FourCycleGardenFlowersPark {
                 // 1. Preloads from startLaunch (Tip #1)
                 setStage("preloads"),
                 follow(follower, startToLaunch()),
-                robot.shoot(),
+                robot.shootPreloads(),
                 // setHive (not flipHive) so HiveVision holds off while the hive finishes tipping
                 robot.setHive(Hive.LEFT),
 

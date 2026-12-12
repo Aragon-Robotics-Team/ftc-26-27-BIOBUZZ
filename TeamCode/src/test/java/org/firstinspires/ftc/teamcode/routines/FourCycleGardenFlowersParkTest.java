@@ -2,6 +2,7 @@ package org.firstinspires.ftc.teamcode.routines;
 
 import static org.firstinspires.ftc.teamcode.core.RobotConstants.Field.RED_HIVE_RIGHT_CELL;
 import static org.firstinspires.ftc.teamcode.core.RobotConstants.Field.FLOWERS;
+import static org.firstinspires.ftc.teamcode.core.RobotConstants.Field.HIVE_FEET;
 import static org.firstinspires.ftc.teamcode.core.RobotConstants.Field.ROBOT_LENGTH;
 import static org.firstinspires.ftc.teamcode.core.RobotConstants.Field.ROBOT_WIDTH;
 import static org.firstinspires.ftc.teamcode.core.RobotConstants.Launcher.FLYWHEEL_SPEED_CAP;
@@ -48,6 +49,39 @@ public class FourCycleGardenFlowersParkTest {
         assertTrue("clears left flower (x <= 7.6)", leftEdge > 7.6 + 6.0);
         assertTrue("clears loading zone (x <= 12.9)", leftEdge > 12.9 + 6.0);
         assertTrue("clears hive foot bar (x >= 47.25)", rightEdge < 47.25 - 6.0);
+    }
+
+    // Half the robot's diagonal: how far a corner reaches from the center while it turns
+    private static final double TURN_SWEEP = Math.hypot(ROBOT_LENGTH / 2, ROBOT_WIDTH / 2);
+
+    @Test
+    public void crossingUnderTheHiveIsSidewaysAndTurnsOnlyOutsideIt() {
+        // Dec 12: turning under the hive hit its mounts. Same sideways heading from flowerLaunch to underHiveAudienceEnd
+        assertEquals(poses.flowerLaunch.heading(), poses.underHiveAudienceEnd.heading(), 1e-9);
+        assertEquals(poses.flowerLaunch.x(), poses.underHiveAudienceEnd.x(), 1e-9);
+        // The turn (underHiveAudienceEnd <-> gardenCenterLine) stays clear of the feet's audience ends, sweep and all
+        double feetStart = Math.min(HIVE_FEET[0][1], HIVE_FEET[1][1]);
+        double turnTop = Math.max(poses.underHiveAudienceEnd.y(), poses.gardenCenterLine.y()) + TURN_SWEEP;
+        assertTrue("turn reaches y=" + turnTop + ", feet start at " + feetStart, turnTop < feetStart - 1.0);
+        // The sideways robot goes between the feet
+        double half = ROBOT_LENGTH / 2;
+        assertTrue(poses.flowerLaunch.x() - half > HIVE_FEET[0][2] + 2.0);
+        assertTrue(poses.flowerLaunch.x() + half < HIVE_FEET[1][0] - 2.0);
+    }
+
+    @Test
+    public void rightLaunchToLeftFlowerClearsTheHiveFoot() {
+        // Too late to cross back: rightLaunch -> corridor low end (turning) -> the close flower's approach (not turning)
+        double footY = HIVE_FEET[0][1], footX = HIVE_FEET[0][0];
+        double corridorY = FourCycleGardenFlowersPark.CORRIDOR_LOW_Y, corridorX = FourCycleGardenFlowersPark.CORRIDOR_X;
+        Pose approach = poses.redLeftFlowerApproach;
+        assertTrue("the turn stays short of the foot's end",
+                Math.max(poses.rightLaunch.y(), corridorY) + TURN_SWEEP < footY - 1.0);
+        // Then at the approach's heading (180: length along x) from the corridor to the approach, left of the foot
+        assertEquals(Math.PI, approach.heading(), 1e-9);
+        assertTrue(Math.max(corridorX, approach.x()) + ROBOT_LENGTH / 2 < footX - 4.0);
+        // and clear of the close flower's base (x <= 7.6)
+        assertTrue(Math.min(corridorX, approach.x()) - ROBOT_LENGTH / 2 > 7.6 + 4.0);
     }
 
     // The lowered matchloader wedge's tip, ahead of the robot's center (Dec 10: 5 in past the front bumper)
