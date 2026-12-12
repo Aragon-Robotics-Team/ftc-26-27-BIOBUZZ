@@ -10,6 +10,30 @@ public class TurretServoMapTest {
     private static final double EPS = 1e-9;
 
     @Test
+    public void fitFindsTheLineThroughNoisyPointsAndTheWorstMiss() {
+        double zero = 0.495, degPerUnit = 337.6;
+        double[] positions = new double[13], angles = new double[13];
+        for (int i = 0; i < 13; i++) {
+            double deg = -90 + 15 * i;
+            positions[i] = zero + deg / degPerUnit;
+            // ±0.5° alternating, and one point 2° off
+            angles[i] = Math.toRadians(deg + (i % 2 == 0 ? 0.5 : -0.5) + (i == 6 ? 2 : 0));
+        }
+        TurretServoMap.Calibration c = TurretServoMap.fit(positions, angles);
+        assertNotNull(c);
+        assertEquals(degPerUnit, c.degPerUnit, 1.5);
+        assertEquals(zero, c.zero, 0.002);
+        assertEquals(2.5, c.worstErrorDeg, 0.3);
+    }
+
+    @Test
+    public void fitNeedsTheTurretToMove() {
+        assertNull(TurretServoMap.fit(new double[] {0.4, 0.6}, new double[] {0.1, 0.1}));
+        assertNull(TurretServoMap.fit(new double[] {0.5, 0.5}, new double[] {0.1, 0.3}));
+        assertNull(TurretServoMap.fit(new double[] {0.5}, new double[] {0.1}));
+    }
+
+    @Test
     public void forwardIsTheZeroPosition() {
         assertEquals(0.5634, TurretServoMap.position(0, 0.5634, 355), EPS);
     }

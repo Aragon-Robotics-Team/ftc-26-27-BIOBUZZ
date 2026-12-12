@@ -6,6 +6,7 @@ import static org.firstinspires.ftc.teamcode.core.RobotConstants.Drive.TURN_MODE
 import static org.firstinspires.ftc.teamcode.core.RobotConstants.Field.RED_LEFT_CORNER;
 import static org.firstinspires.ftc.teamcode.core.RobotConstants.Field.RED_RIGHT_CORNER;
 import static org.firstinspires.ftc.teamcode.core.RobotConstants.Launcher.SHOOT_ON_THE_MOVE;
+import static org.firstinspires.ftc.teamcode.core.RobotConstants.Launcher.VELOCITY_NUDGE_BIG;
 import static org.firstinspires.ftc.teamcode.core.RobotConstants.Vision.HOLD_TO_LOCK_S;
 import static org.firstinspires.ftc.teamcode.core.RobotConstants.Vision.LOCK_RUMBLE_MS;
 import static org.firstinspires.ftc.teamcode.util.Html.*;
@@ -50,7 +51,10 @@ import org.firstinspires.ftc.teamcode.util.PanelsDisplay;
  *   square          toggle matchloader up / down
  * Gamepad 2 (operator):
  *   square / circle during init: blue / red alliance (until pressed, the alliance Auto ran as)
- *   dpad left/right nudge turret         dpad up/down  nudge flywheel speed
+ *   dpad left/right nudge turret         dpad up/down  nudge flywheel speed ±VELOCITY_NUDGE
+ *   RB / LB         flywheel speed ±VELOCITY_NUDGE_BIG    RT / LT  hood steeper / flatter by HOOD_NUDGE
+ *   left stick button  clear the speed, hood and turret nudges
+ *   hold cross      unjam: flywheel backward gently, gate open, intake outward; let go and all three go back
  *   square / circle tap: hive LEFT / RIGHT cell is up (the Limelight keeps checking it)
  *                   hold 1 s: set that cell and lock / unlock automatic hive detection (short rumble)
  *   share / options reset pose: robot pushed into our LEFT / RIGHT corner, back to the alliance wall.
@@ -204,6 +208,14 @@ public class TeleOp extends OpMode {
         if (gamepad2.dpadRightWasPressed()) schedule(robot.launcher.nudgeTurret(-1));
         if (gamepad2.dpadUpWasPressed()) schedule(robot.launcher.nudgeVelocity(+1));
         if (gamepad2.dpadDownWasPressed()) schedule(robot.launcher.nudgeVelocity(-1));
+        if (gamepad2.rightBumperWasPressed()) schedule(robot.launcher.nudgeVelocityBy(+VELOCITY_NUDGE_BIG));
+        if (gamepad2.leftBumperWasPressed()) schedule(robot.launcher.nudgeVelocityBy(-VELOCITY_NUDGE_BIG));
+        if (gamepad2.rightTriggerWasPressed()) schedule(robot.launcher.nudgeHood(+1));
+        if (gamepad2.leftTriggerWasPressed()) schedule(robot.launcher.nudgeHood(-1));
+        if (gamepad2.leftStickButtonWasPressed()) schedule(robot.launcher.clearNudges());
+
+        if (gamepad2.crossWasPressed()) schedule(robot.startUnjam());
+        if (gamepad2.crossWasReleased()) schedule(robot.stopUnjam());
 
         hiveButton(leftCellButton.update(gamepad2.square, clock.seconds()), Hive.LEFT);
         hiveButton(rightCellButton.update(gamepad2.circle, clock.seconds()), Hive.RIGHT);
@@ -282,7 +294,8 @@ public class TeleOp extends OpMode {
         telemetry.addLine(hoodLine(launcher));
         telemetry.addLine("Alliance " + Html.alliance(MatchState.alliance));
         telemetry.addLine("Hive " + bold(color(MatchState.hive.toString(), MatchState.hive == Hive.LEFT ? PINK : CYAN)) + " " + hiveVisionWord());
-        telemetry.addLine("Intake " + intakeWord(robot.intake.getMode()) + (robot.intake.isFeeding() ? " (feeding)" : ""));
+        telemetry.addLine("Intake " + intakeWord(robot.intake.getMode()) + (robot.intake.isUnjamming()
+                ? " " + bold(color("(unjam)", RED)) : robot.intake.isFeeding() ? " (feeding)" : ""));
         telemetry.addLine("Gate " + (robot.gate.isOpen() ? bold(color("open", GREEN)) : bold(color("closed", GRAY))));
         telemetry.addLine("Matchloader " + (robot.matchloader.isDown() ? bold(color("down", GREEN)) : bold(color("up", GRAY))));
 
@@ -353,6 +366,7 @@ public class TeleOp extends OpMode {
     }
 
     private static String flywheelLine(Launcher launcher) {
+        if (launcher.isUnjamming()) return "Flywheel " + bold(color("UNJAM (reverse)", RED));
         if (!launcher.isSpinning()) return "Flywheel " + color("off", GRAY);
         double actual = launcher.getFlywheelVelocity();
         double target = launcher.getTargetVelocity();
@@ -368,7 +382,8 @@ public class TeleOp extends OpMode {
         String word = launcher.isHoodOnTarget() ? bold(color("ok", GREEN)) : bold(color("moving", YELLOW));
         String mode = launcher.isHoodCompensating() ? color(" comp", CYAN) : "";
         return String.format("Hood %.0f°/%.0f° ", Math.toDegrees(launcher.getHoodAngle()),
-                Math.toDegrees(launcher.getHoodTarget())) + word + mode;
+                Math.toDegrees(launcher.getHoodTarget())) + word + mode
+                + nudge(Math.toDegrees(launcher.getHoodNudge()), "°");
     }
 
     private static String turretLine(Launcher launcher) {

@@ -476,7 +476,7 @@ function turretLine(s, L) {
 // Hood (sample values: not on the controls): estimate / target, and whether it follows the flywheel's real speed
 function hoodLine(s) {
   const word = Math.abs(s.hood - s.hoodTarget) <= s.hoodTol ? bold(color("ok", HTML.GREEN)) : bold(color("moving", HTML.YELLOW));
-  return `Hood ${f(s.hood, 0)}°/${f(s.hoodTarget, 0)}° ` + word + (s.spinning ? color(" comp", HTML.CYAN) : "");
+  return `Hood ${f(s.hood, 0)}°/${f(s.hoodTarget, 0)}° ` + word + (s.spinning ? color(" comp", HTML.CYAN) : "") + nudgeText(s.hoodNudge || 0, "°");
 }
 
 function lines(s) {
@@ -569,7 +569,7 @@ const scenarios = [
   ["Turret at its limit", { turret: 112.1, turretTarget: 112.5, pose: { x: 30, y: 100, h: -120 } }],
   ["Flywheel off", { spinning: false, actual: 0, pose: { x: 100, y: 110, h: 180 } }],
   ["Turning to the right stick", { pose: { x: 30, y: 96, h: -30 }, headingTarget: 60 }],
-  ["Operator nudged", { velNudge: 50, turNudge: -2, turretTarget: 10.9, turret: 10.6, actual: 2020, target: 1980 }],
+  ["Operator nudged", { velNudge: 50, turNudge: -2, hoodNudge: 2, turretTarget: 10.9, turret: 10.6, actual: 2020, target: 1980 }],
   ["Gamepad went quiet", { padGap: 420, padGapAt: 63.2, padGapLoop: 25, padGaps: 1 }],
 ];
 let state = structuredClone(base);

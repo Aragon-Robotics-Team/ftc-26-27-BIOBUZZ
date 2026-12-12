@@ -151,6 +151,20 @@ public class Robot {
     }
 
     /**
+     * Unjam, while held: the flywheel backward gently (open loop, UNJAM_FLYWHEEL_POWER), the gate open and the intake
+     * outward (UNJAM_POWER), all at once, so a stuck ball backs out the front. Each one overrides what the driver set
+     * without forgetting it: {@link #stopUnjam()} puts back the flywheel speed, the gate and the intake mode (still
+     * shooting, if the driver still holds the trigger).
+     */
+    public Command startUnjam() {
+        return parallel(launcher.unjam(true), gate.unjam(true), intake.unjam(true));
+    }
+
+    public Command stopUnjam() {
+        return parallel(launcher.unjam(false), gate.unjam(false), intake.unjam(false));
+    }
+
+    /**
      * For Auto: wait until ready (max 1.5 s so a slow flywheel can't stall), then empty the robot.
      * Keeps the balls if there's no shot from here.
      */
@@ -289,6 +303,7 @@ public class Robot {
         Logger.recordOutput("Launcher/flywheelTarget", launcher.getTargetVelocity());
         Logger.recordOutput("Launcher/flywheelActual", launcher.getFlywheelVelocity());
         Logger.recordOutput("Launcher/flywheelNudge", launcher.getVelocityNudge());
+        Logger.recordOutput("Launcher/unjam", launcher.isUnjamming());
         Logger.recordOutput("Launcher/usingShotTable", launcher.isUsingShotTable());
         Logger.recordOutput("Launcher/tableDistance", launcher.getTableDistance());
         Logger.recordOutput("Launcher/flywheelPower", launcher.getFlywheelPower());
@@ -307,6 +322,7 @@ public class Robot {
         Logger.recordOutput("Hood/estimateDeg", Math.toDegrees(launcher.getHoodAngle()));
         Logger.recordOutput("Hood/onTarget", launcher.isHoodOnTarget());
         Logger.recordOutput("Hood/compensating", launcher.isHoodCompensating());
+        Logger.recordOutput("Hood/nudgeDeg", Math.toDegrees(launcher.getHoodNudge()));
         // The shot the turret and hood follow (the hood compensation's, when it has one), and the flywheel's plan
         ShotSolver.Shot plan = launcher.getShot();
         if (plan != null) Logger.recordOutput("Hood/planDeg", Math.toDegrees(plan.hoodAngle));

@@ -11,10 +11,14 @@ import com.qualcomm.robotcore.hardware.Servo;
 
 import org.firstinspires.ftc.robotcore.external.Telemetry;
 
-/** Stop between storage and the flywheel. Open it while the intake runs and everything stored goes to the shooter. */
+/**
+ * Stop between storage and the flywheel. Open it while the intake runs and everything stored goes to the shooter.
+ * Unjam (the operator's) holds it open whatever open() / close() say; on release it goes back to what they said.
+ */
 public class Gate implements Subsystem {
     private final Servo servo;
     private boolean open = false;
+    private boolean unjamming = false;
 
     public Gate(HardwareMap hardwareMap) {
         servo = hardwareMap.get(Servo.class, SERVO_NAME);
@@ -30,19 +34,33 @@ public class Gate implements Subsystem {
         return set(false);
     }
 
-    private Command set(boolean open) {
+    /** Unjam on: hold the gate open. Off: back to open() / close()'s position. */
+    public Command unjam(boolean on) {
         return instant(() -> {
-            this.open = open;
-            servo.setPosition(open ? OPEN_POSITION : CLOSED_POSITION);
+            unjamming = on;
+            send();
         }).requiring(servo);
     }
 
+    private Command set(boolean open) {
+        return instant(() -> {
+            this.open = open;
+            send();
+        }).requiring(servo);
+    }
+
+    private void send() {
+        servo.setPosition(isOpen() ? OPEN_POSITION : CLOSED_POSITION);
+    }
+
+    /** Open now: by open(), or held open by unjam. */
     public boolean isOpen() {
-        return open;
+        return open || unjamming;
     }
 
     @Override
     public void start() {
+        open = unjamming = false;
         servo.setPosition(CLOSED_POSITION);
     }
 
@@ -53,6 +71,6 @@ public class Gate implements Subsystem {
 
     @Override
     public void telemetry(Telemetry telemetry) {
-        telemetry.addData("Gate", open ? "OPEN" : "CLOSED");
+        telemetry.addData("Gate", isOpen() ? (unjamming ? "OPEN (unjam)" : "OPEN") : "CLOSED");
     }
 }

@@ -52,6 +52,9 @@ public class RobotConstants {
         // While shooting. The intake drives the transfer, so this sets how fast balls go into the flywheel. Lowered from
         // 1.0 (Nov 9): at full power balls came 0.13 s apart and the flywheel needs 0.2-0.5 s to recover from each one
         public static double FEED_POWER = 0.75;
+        // While the operator holds unjam (gamepad 2 cross in TeleOp): pushes balls back out the front. Takes priority
+        // over the driver's mode and over feeding
+        public static double UNJAM_POWER = -1.0;
         public static double FLOWER_INTAKE_MS = 300; // how long Auto waits at a flower with the intake on TODO tune
         public static int CAPACITY = 4;              // balls the robot holds
     }
@@ -59,8 +62,8 @@ public class RobotConstants {
     public static class Gate {
         public static String SERVO_NAME = "gate";
 
-        public static double CLOSED_POSITION = 0.21;
-        public static double OPEN_POSITION = 0.56;
+        public static double CLOSED_POSITION = 0.07;
+        public static double OPEN_POSITION = 0.4;
         public static double AUTO_SHOOT_MS = 2000; // how long Auto holds the gate open to empty the robot
     }
 
@@ -311,6 +314,10 @@ public class RobotConstants {
         public static double TARGET_VELOCITY = 1609;  // ticks/sec (Oct 26)
         public static double VELOCITY_TOLERANCE = 50; // ticks/sec, when not aiming with ShotSolver. TODO: tune
         public static double VELOCITY_NUDGE = 25;     // ticks/sec per operator press. TODO: tune
+        public static double VELOCITY_NUDGE_BIG = 100; // ticks/sec per operator bumper press (TeleOp gamepad 2 RB / LB)
+        // Unjam (TeleOp gamepad 2 hold cross): open-loop flywheel power, reversed and gentle, so a stuck ball is backed
+        // out of the flywheel rather than flung. The speed controller is bypassed while it's held. Negative = reverse
+        public static double UNJAM_FLYWHEEL_POWER = -0.3;
         /** How the flywheel holds its speed. All run in our own loop (subsystems.FlywheelController), not the hub's. */
         public enum FlywheelControl {
             PIDF,        // battery-compensated feedforward plus PID on the speed error
@@ -420,6 +427,7 @@ public class RobotConstants {
         public static double TURRET_MAX_POWER = 1.0;
         public static double TURRET_ANGLE_TOLERANCE = Math.toRadians(1); // when not aiming with ShotSolver
         public static double TURRET_NUDGE = Math.toRadians(1); // per operator press
+        public static double HOOD_NUDGE = Math.toRadians(1);   // launch angle per operator press (TeleOp gamepad 2 RT / LT)
 
         // ---- Tracking ----
         // Velocity feedforward, so the turret keeps up while the robot drives and turns instead of lagging behind.

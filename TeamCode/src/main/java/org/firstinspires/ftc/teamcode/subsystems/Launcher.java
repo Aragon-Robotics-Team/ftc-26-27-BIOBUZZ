@@ -117,6 +117,10 @@ public class Launcher implements Subsystem {
     // Operator corrections for drift in the velocity table or localization. New every OpMode, so they reset each match.
     private double velocityNudge = 0;
     private double turretNudge = 0;
+    private double hoodNudge = 0; // added to aimAt()'s hood, except a hand-set override
+    // Unjam held: the flywheel runs backward at UNJAM_FLYWHEEL_POWER, open loop. The target speed is kept, so the
+    // flywheel goes back to it on release
+    private boolean unjamming = false;
 
     private final ElapsedTime turretTimer = new ElapsedTime();
     private double turretIntegral = 0;
@@ -296,9 +300,26 @@ public class Launcher implements Subsystem {
         return conditional(this::isSpinning, idle(), spinUp());
     }
 
-    /** @param direction +1 faster, -1 slower */
+    /** @param direction +1 faster, -1 slower, by VELOCITY_NUDGE */
     public Command nudgeVelocity(int direction) {
-        return instant(() -> velocityNudge += direction * VELOCITY_NUDGE);
+        return nudgeVelocityBy(direction * VELOCITY_NUDGE);
+    }
+
+    /** Add this many ticks/sec (negative: slower) to the operator's flywheel nudge. */
+    public Command nudgeVelocityBy(double ticksPerSec) {
+        return instant(() -> velocityNudge += ticksPerSec);
+    }
+
+    /**
+     * Unjam on: the flywheel runs backward at UNJAM_FLYWHEEL_POWER (open loop, gentle) whatever command holds its
+     * speed. Off: back to that speed. Doesn't require the flywheel, so enableFlywheel() keeps running underneath.
+     */
+    public Command unjam(boolean on) {
+        return instant(() -> unjamming = on);
+    }
+
+    public boolean isUnjamming() {
+        return unjamming;
     }
 
     // ---- Turret and hood commands ----
@@ -354,7 +375,8 @@ public class Launcher implements Subsystem {
 
     /**
      * Where aimAt() puts the hood: the hand-set angle if there is one, else the shot table's hood while the flywheel
-     * runs on the table and its entries have one, else the shot's.
+     * runs on the table and its entries have one, else the shot's. The operator's hood nudge goes on top of the last
+     * two.
      */
     private double hoodFor(Shot aim) {
         hoodFromTable = false;
@@ -363,10 +385,10 @@ public class Launcher implements Subsystem {
             double position = ShotTable.hoodAt(tableDistance);
             if (!Double.isNaN(position)) {
                 hoodFromTable = true;
-                return hoodAngleAt(position);
+                return hoodAngleAt(position) + hoodNudge;
             }
         }
-        return aim.hoodAngle;
+        return aim.hoodAngle + hoodNudge;
     }
 
     /**
@@ -386,6 +408,24 @@ public class Launcher implements Subsystem {
     /** @param direction +1 left (CCW), -1 right */
     public Command nudgeTurret(int direction) {
         return instant(() -> turretNudge += direction * TURRET_NUDGE);
+    }
+
+    /**
+     * Hood launch angle nudge by HOOD_NUDGE, on top of whatever aimAt() picks (model, compensation or shot table).
+     *
+     * @param direction +1 steeper (higher arc), -1 flatter
+     */
+    public Command nudgeHood(int direction) {
+        return instant(() -> hoodNudge += direction * HOOD_NUDGE);
+    }
+
+    /** Zero the operator's flywheel, hood and turret nudges. */
+    public Command clearNudges() {
+        return instant(() -> {
+            velocityNudge = 0;
+            hoodNudge = 0;
+            turretNudge = 0;
+        });
     }
 
     // ---- Aiming math ----
@@ -434,10 +474,10 @@ public class Launcher implements Subsystem {
 
     /**
      * The hood is following the flywheel's measured speed: HOOD_COMPENSATION is on and the flywheel is running on the
-     * shot model (not the shot table, not a hand-held speed).
+     * shot model (not the shot table, not a hand-held speed), and not unjamming (the measured speed means nothing then).
      */
     public boolean isHoodCompensating() {
-        return HOOD_COMPENSATION && isSpinning() && flywheelShot != null && !usingTable;
+        return HOOD_COMPENSATION && isSpinning() && !unjamming && flywheelShot != null && !usingTable;
     }
 
     /** With hood compensation, a hood angle in range gets the ball in at the flywheel's measured speed. */
@@ -520,6 +560,11 @@ public class Launcher implements Subsystem {
         return turretNudge;
     }
 
+    /** The operator's hood nudge (radians, + steeper). */
+    public double getHoodNudge() {
+        return hoodNudge;
+    }
+
     /** Power both turret servos got this loop. */
     public double getTurretPower() {
         return turretPower;
@@ -583,9 +628,9 @@ public class Launcher implements Subsystem {
         return isHoodCompensating() ? hoodCanMakeUp() : isFlywheelAtSpeed();
     }
 
-    /** There's a shot, the ball's speed is right, and the turret and hood are on target. */
+    /** There's a shot, the ball's speed is right, the turret and hood are on target, and it isn't unjamming. */
     public boolean isReady() {
-        return hasShot() && isSpeedOk() && isTurretOnTarget() && isHoodOnTarget();
+        return !unjamming && hasShot() && isSpeedOk() && isTurretOnTarget() && isHoodOnTarget();
     }
 
     public Status getStatus() {
@@ -633,6 +678,15 @@ public class Launcher implements Subsystem {
         turretTargetClipped = turretTargetAngle != turretWantedAngle;
         // Parked on a soft limit: don't push into it
         turretTargetRate = turretTargetClipped ? 0 : rate;
+    }
+
+    /**
+     * Set the turret's target straight, for the Turret Auto Tuner: an angle (radians, kept to the soft limits) and how
+     * fast it's moving (radians/sec), which POSITION mode leads by TURRET_SERVO_LEAD_S. Don't run a turret command at
+     * the same time; update() then drives the turret to it.
+     */
+    public void setTurretTargetDirect(double angle, double rate) {
+        setTurretTarget(angle, rate);
     }
 
     /**
@@ -709,7 +763,13 @@ public class Launcher implements Subsystem {
     }
 
     private void updateFlywheel(double dt) {
-        flywheelPower = flywheelController.power(targetVelocity, flywheelVelocity, batteryVolts, dt);
+        if (unjamming) {
+            // Open loop: the controller only drives forward. Its integral and last error start fresh on release
+            flywheelController.reset();
+            flywheelPower = UNJAM_FLYWHEEL_POWER;
+        } else {
+            flywheelPower = flywheelController.power(targetVelocity, flywheelVelocity, batteryVolts, dt);
+        }
         flywheel.setPower(flywheelPower);
     }
 
@@ -820,6 +880,7 @@ public class Launcher implements Subsystem {
     @Override
     public void stop() {
         targetVelocity = 0;
+        unjamming = false;
         flywheelPower = 0;
         flywheel.setPower(0);
         if (positionMode) {
@@ -840,7 +901,8 @@ public class Launcher implements Subsystem {
         telemetry.addData("Flywheel target / actual", "%.0f / %.0f", targetVelocity, flywheelVelocity);
         if (overCap) telemetry.addData("Flywheel", "too far to score (needs over %.0f): holding %.0f",
                 FLYWHEEL_SPEED_CAP, targetVelocity);
-        telemetry.addData("Flywheel power (" + FLYWHEEL_CONTROL + ")", "%.2f at %.1f V", flywheelPower, batteryVolts);
+        telemetry.addData("Flywheel power (" + (unjamming ? "UNJAM" : FLYWHEEL_CONTROL) + ")", "%.2f at %.1f V",
+                flywheelPower, batteryVolts);
         telemetry.addData("Turret target / actual (deg)", "%.1f / %.1f",
                 Math.toDegrees(turretTargetAngle), Math.toDegrees(getTurretAngle()));
         if (turretTargetClipped) {

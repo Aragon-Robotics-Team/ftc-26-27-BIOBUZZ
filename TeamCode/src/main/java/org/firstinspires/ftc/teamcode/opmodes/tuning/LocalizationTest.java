@@ -24,8 +24,8 @@ import java.util.ArrayDeque;
  *
  * The field shows the trail magnified ZOOM times around the field center, with rings at 1 in and 2 in of real drift.
  * The Graph shows x and y: a spin with wrong offsets makes them wave up and down once per turn.
- * Also the check for the pod directions (see localizerConfig in pedro.Constants): push forward, x goes up; push left,
- * y goes up.
+ * Set the pods up with Odometry Setup first. Here, after cross (heading 0): push forward, x goes up; push left, y goes
+ * up. Elsewhere (TeleOp) x and y are field directions, so which one moves depends on which way the robot faces.
  * Uses the localizer and drivetrain directly, so it runs before the Foresight Tuner.
  * Left stick drives, right stick x turns, cross clears the trail and puts the robot back at 0, 0.
  */

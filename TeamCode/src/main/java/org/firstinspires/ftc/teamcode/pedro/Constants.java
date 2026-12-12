@@ -43,23 +43,21 @@ public class Constants {
     public static final boolean PODS_SWAPPED = true;
 
     /*
-     * With PODS_SWAPPED, the X port holds the strafe pod and the Y port the forward pod. Checked with the Localization
-     * Test, robot facing 0° (its heading line points the way the intake points):
-     *   - Push forward: x must go UP. If it goes down, flip yPodDirection.
-     *   - Push left: y must go UP. If it goes down, flip xPodDirection.
-     *   - Spin in place: the position must stay put. If it traces a circle, the offsets are wrong (try flipping the
-     *     sign of one, then the other).
-     * The offsets are the measured 4.8 (strafe pod behind the center) and 5.0 (forward pod left of the center), put
-     * on the other port: xPodOffset = the strafe pod's forward offset, yPodOffset = MINUS the forward pod's left one.
-     * Before the swap fix they were xPodOffset 5.0, yPodOffset -4.8.
+     * Set these five (PODS_SWAPPED, the offsets and the directions) with the Odometry Setup OpMode (Tuning): push the
+     * robot forward, push it left, spin it, and it works them out from the pods' raw counts and prints them to paste
+     * here. Don't flip them by hand: with the swap, which setting moves which axis isn't obvious.
+     * With PODS_SWAPPED, the X port holds the strafe pod and the Y port the forward pod, and the offsets go to the
+     * other port: xPodOffset = the strafe pod's forward offset, yPodOffset = MINUS the forward pod's left one.
+     * The values below are guesses from before Odometry Setup existed (forward read backward on the robot with them).
      */
     public static PinpointConfig localizerConfig = new PinpointConfig(c -> {
         c.name.set("pinpoint");
         c.podType.set(GoBildaPinpointDriver.GoBildaOdometryPods.goBILDA_4_BAR_POD);
-        c.xPodOffset.set(-4.8); // strafe pod (on the X port): 4.8 in behind the center
-        c.yPodOffset.set(-5.0); // forward pod (on the Y port): 5.0 in left of the center, negated
-        c.xPodDirection.set(GoBildaPinpointDriver.EncoderDirection.FORWARD);   // strafe pod: must count up moving right
-        c.yPodDirection.set(GoBildaPinpointDriver.EncoderDirection.REVERSED);  // forward pod: must count up moving forward
+        c.xPodOffset.set(-6.84); // strafe pod (on the X port): 4.8 in behind the center
+        c.yPodOffset.set(-4.16); // forward pod (on the Y port): 5.0 in left of the center, negated
+        c.xPodDirection.set(GoBildaPinpointDriver.EncoderDirection.REVERSED);   // strafe pod: must count up moving right
+        // Dec 11: REVERSED read forward as backward on the robot, so flipped
+        c.yPodDirection.set(GoBildaPinpointDriver.EncoderDirection.REVERSED);   // forward pod: must count up moving forward
         c.globalDistanceUnit.set(DistanceUnit.INCH);
         c.offsetUnits.set(DistanceUnit.INCH);
     });
@@ -109,9 +107,14 @@ public class Constants {
     }
 
     public static Localizer localizer(HardwareMap hardwareMap) {
-        return PODS_SWAPPED
-                ? new SwappedPodsPinpointLocalizer(hardwareMap, localizerConfig)
-                : new PinpointLocalizer(hardwareMap, localizerConfig);
+        return localizer(hardwareMap, localizerConfig, PODS_SWAPPED);
+    }
+
+    /** A Pinpoint localizer with this config, with the swap fix if the pod cables are swapped (Odometry Setup). */
+    public static Localizer localizer(HardwareMap hardwareMap, PinpointConfig config, boolean podsSwapped) {
+        return podsSwapped
+                ? new SwappedPodsPinpointLocalizer(hardwareMap, config)
+                : new PinpointLocalizer(hardwareMap, config);
     }
 
     public static Foresight foresight() {

@@ -20,14 +20,52 @@ public final class TurretServoMap {
         return Math.toRadians((position - zero) * degPerUnit);
     }
 
-    /** What {@link #calibrate} found. */
+    /** What {@link #calibrate} or {@link #fit} found. */
     public static final class Calibration {
         public final double zero, degPerUnit;
+        /** {@link #fit}: the furthest any point is from the line (degrees). NaN from {@link #calibrate}. */
+        public final double worstErrorDeg;
 
         Calibration(double zero, double degPerUnit) {
+            this(zero, degPerUnit, Double.NaN);
+        }
+
+        Calibration(double zero, double degPerUnit, double worstErrorDeg) {
             this.zero = zero;
             this.degPerUnit = degPerUnit;
+            this.worstErrorDeg = worstErrorDeg;
         }
+    }
+
+    /**
+     * The least-squares line through many (servo position, measured turret angle) points, or null if there are fewer
+     * than two points, the positions are all the same or the turret didn't move.
+     */
+    public static Calibration fit(double[] positions, double[] anglesRadians) {
+        int n = Math.min(positions.length, anglesRadians.length);
+        if (n < 2) return null;
+        double meanP = 0, meanDeg = 0;
+        for (int i = 0; i < n; i++) {
+            meanP += positions[i] / n;
+            meanDeg += Math.toDegrees(anglesRadians[i]) / n;
+        }
+        double spp = 0, spd = 0, sdd = 0;
+        for (int i = 0; i < n; i++) {
+            double dp = positions[i] - meanP, dd = Math.toDegrees(anglesRadians[i]) - meanDeg;
+            spp += dp * dp;
+            spd += dp * dd;
+            sdd += dd * dd;
+        }
+        if (spp < 1e-12 || sdd < 1e-6) return null;
+        double degPerUnit = spd / spp;
+        if (Math.abs(degPerUnit) < 1e-6) return null;
+        double zero = meanP - meanDeg / degPerUnit;
+        double worst = 0;
+        for (int i = 0; i < n; i++) {
+            double predicted = (positions[i] - zero) * degPerUnit;
+            worst = Math.max(worst, Math.abs(Math.toDegrees(anglesRadians[i]) - predicted));
+        }
+        return new Calibration(zero, degPerUnit, worst);
     }
 
     /**
