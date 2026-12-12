@@ -58,7 +58,10 @@ public class RobotConstants {
         // Pulse (TeleOp gamepad 1 circle): gate held open and the intake at OUTTAKE_POWER for this long, then the
         // intake goes to intake mode and stays on. A quick back-and-forth to shake a stuck ball loose while shooting
         public static double PULSE_MS = 100; // was 200 (Dec 11): too long
-        public static double FLOWER_INTAKE_MS = 300; // how long Auto waits at a flower with the intake on TODO tune
+        // Auto at a flower (AutoRoutine.intakeAtFlower): push in for up to FLOWER_PUSH_MS, then hold there this long
+        // with the intake on (Dec 12: 3 s, it wasn't getting the flower's pollen)
+        public static double FLOWER_INTAKE_MS = 3000;
+        public static double FLOWER_PUSH_MS = 1300;
         public static int CAPACITY = 4;              // balls the robot holds
     }
 
@@ -547,9 +550,13 @@ public class RobotConstants {
         public static double SHOT_TABLE_TOLERANCE = 40;
 
         // Dec 12: Auto's shots went in too high: its hood starts this many degrees off the shot table's (or model's)
-        // angle, like the TeleOp operator's hood nudge (- flatter / lower, + steeper; 1 TeleOp RT/LT press = 1°).
-        // Read when Auto starts. Back to 0 once the table has entries saved at Auto's own launch spots
-        public static double AUTO_HOOD_OFFSET_DEG = -3;
+        // angle, for every shot, like the TeleOp operator's hood nudge (- flatter / lower, + steeper; 1 TeleOp RT/LT
+        // press = 1°). Read when Auto starts. -3 was still too high (preloads). Back to 0 once the table has entries
+        // saved at Auto's own launch spots
+        public static double AUTO_HOOD_OFFSET_DEG = -5;
+        // Dec 12: Auto's turret aimed too far right: it starts this many degrees off the aim, like the TeleOp operator's
+        // turret nudge (+ left / counter-clockwise, - right; 1 TeleOp press = TURRET_NUDGE, 1°). Read when Auto starts
+        public static double AUTO_TURRET_OFFSET_DEG = 3;
     }
 
     /** Red-side poses in Pedro coordinates (inches). Blue is rotated 180° with Alliance.apply; never write blue poses. */

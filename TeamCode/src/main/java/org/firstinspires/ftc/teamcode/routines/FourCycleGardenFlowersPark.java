@@ -30,16 +30,16 @@ import java.util.List;
  * <ol>
  *   <li>From {@code start}, drive to {@code startLaunch} and shoot the preloads into the RIGHT cell (Tip #1, LEFT cell
  *       now up).</li>
- *   <li>{@code gardenBorder} → {@code gardenIntake} to intake the garden pollen in one push, then back out to
- *       {@code gardenBorder}.</li>
+ *   <li>{@code gardenBorder} → {@code gardenIntake} to intake the garden pollen, back up to {@code gardenIntakeBack}
+ *       and push in again for the corner ball, then back out to {@code gardenBorder}.</li>
  *   <li>Drive up the alliance-wall (left) corridor (x = 31, clear of the hive foot bar and loading zone), past
  *       {@code redFarFlowerApproach} to {@code flowerLaunchHeading}, and shoot the garden pollen into LEFT.</li>
- *   <li>Back to {@code redFarFlowerApproach}, lower the matchloader wedge, push in to {@code redFarFlowerIn} to intake
- *       the rear flower's pollen, back out, raise it, and shoot from {@code flowerLaunchHeading} into LEFT (Tip #2,
- *       RIGHT cell now up).</li>
+ *   <li>To {@code redFarFlowerOut}, lower the matchloader wedge, push in toward {@code redFarFlowerIn} and hold to
+ *       intake the rear flower's pollen, back out, raise it, and shoot from {@code flowerLaunchHeading} into LEFT
+ *       (Tip #2, RIGHT cell now up).</li>
  *   <li>Check HiveVision / Limelight tags for Tip #2 (falling back to assuming a tip if no tags were seen).</li>
- *   <li>Down the left corridor to {@code redLeftFlowerApproach}, lower the matchloader wedge, and go Out → In to
- *       intake the alliance-wall flower's pollen, then back out to {@code redLeftFlowerBackout}.</li>
+ *   <li>Down the left corridor to {@code redLeftFlowerOut}, lower the matchloader wedge, push in toward
+ *       {@code redLeftFlowerIn} and hold to intake the alliance-wall flower's pollen, then back out.</li>
  *   <li>Shoot those pollen into whichever cell is up: {@code rightLaunch} for RIGHT (normal), or back up to
  *       {@code flowerLaunchHeading} for LEFT if Tip #2 did not happen.</li>
  *   <li>Park in the loading zone ({@code bottomPark} from the audience side, {@code topPark} from the rear side). A
@@ -54,9 +54,10 @@ public class FourCycleGardenFlowersPark extends AutoRoutine {
     private static final double PARK_CUTOFF_S = 26.5;
     static final long GARDEN_PUSH_TIMEOUT_MS = 1200;
     static final long GARDEN_DWELL_MS = 350;
+    // Dec 12: one push left pollen in the garden, so the back-up and second push are back
+    static final long GARDEN_PUSH2_TIMEOUT_MS = 1000;
+    static final long GARDEN_DWELL2_MS = 250;
     static final long MATCHLOADER_DROP_MS = 200;
-    static final long FLOWER_PUSH_TIMEOUT_MS = 900;
-    static final long FLOWER_DWELL_MS = 500;
     // Tip #2 check after the second rear-flower volley: if Limelight saw LEFT tags freshly before shooting, wait up to
     // TIP_CHECK_MS for HiveVision to flip or LEFT tags to disappear for TAGS_GONE_S (tags swing away on a tip).
     private static final long TIP_CHECK_MS = 700;
@@ -120,6 +121,14 @@ public class FourCycleGardenFlowersPark extends AutoRoutine {
         return line(poses.gardenBorder, poses.gardenIntake).linear(poses.gardenBorder, poses.gardenIntake);
     }
 
+    Path gardenBackUp() {
+        return line(poses.gardenIntake, poses.gardenIntakeBack).linear(poses.gardenIntake, poses.gardenIntakeBack);
+    }
+
+    Path gardenPushIn2() {
+        return line(poses.gardenIntakeBack, poses.gardenIntake).linear(poses.gardenIntakeBack, poses.gardenIntake);
+    }
+
     Path gardenBackOut() {
         return line(poses.gardenIntake, poses.gardenBorder).linear(poses.gardenIntake, poses.gardenBorder);
     }
@@ -132,26 +141,17 @@ public class FourCycleGardenFlowersPark extends AutoRoutine {
         return line(corridorLow, corridorHigh).linear(corridorLow, corridorHigh);
     }
 
-    Path corridorToFarFlowerApproach() {
-        return line(corridorHigh, poses.redFarFlowerApproach).linear(corridorHigh, poses.redFarFlowerApproach);
+    // Flowers: each is intakeAtFlower(Approach, Out, In), from and back to its Approach spot (FieldPoses)
+    Path corridorToFarFlower() {
+        return lineBetween(corridorHigh, poses.redFarFlowerApproach);
     }
 
-    Path farFlowerApproachToLaunch() {
-        return line(poses.redFarFlowerApproach, poses.flowerLaunchHeading)
-                .linear(poses.redFarFlowerApproach, poses.flowerLaunchHeading);
+    Path farFlowerToLaunch() {
+        return lineBetween(poses.redFarFlowerApproach, poses.flowerLaunchHeading);
     }
 
-    Path launchToFarFlowerApproach() {
-        return line(poses.flowerLaunchHeading, poses.redFarFlowerApproach)
-                .linear(poses.flowerLaunchHeading, poses.redFarFlowerApproach);
-    }
-
-    Path intoFarFlower() {
-        return line(poses.redFarFlowerApproach, poses.redFarFlowerIn).linear(poses.redFarFlowerApproach, poses.redFarFlowerIn);
-    }
-
-    Path outOfFarFlower() {
-        return line(poses.redFarFlowerIn, poses.redFarFlowerApproach).linear(poses.redFarFlowerIn, poses.redFarFlowerApproach);
+    Path launchToFarFlower() {
+        return lineBetween(poses.flowerLaunchHeading, poses.redFarFlowerApproach);
     }
 
     private Path launchToCorridor() {
@@ -159,27 +159,15 @@ public class FourCycleGardenFlowersPark extends AutoRoutine {
     }
 
     private Path corridorToLeftFlower() {
-        return line(corridorHighForLeft, poses.redLeftFlowerApproach).linear(corridorHighForLeft, poses.redLeftFlowerApproach);
-    }
-
-    private Path toLeftFlower() {
-        return line(poses.redLeftFlowerApproach, poses.redLeftFlowerOut).linear(poses.redLeftFlowerApproach, poses.redLeftFlowerOut);
-    }
-
-    private Path intoLeftFlower() {
-        return line(poses.redLeftFlowerOut, poses.redLeftFlowerIn).linear(poses.redLeftFlowerOut, poses.redLeftFlowerIn);
-    }
-
-    private Path leftFlowerBackout() {
-        return line(poses.redLeftFlowerIn, poses.redLeftFlowerBackout).linear(poses.redLeftFlowerIn, poses.redLeftFlowerBackout);
+        return lineBetween(corridorHighForLeft, poses.redLeftFlowerApproach);
     }
 
     private Path leftFlowerToRightLaunch() {
-        return line(poses.redLeftFlowerBackout, poses.rightLaunch).linear(poses.redLeftFlowerBackout, poses.rightLaunch);
+        return line(poses.redLeftFlowerApproach, poses.rightLaunch).linear(poses.redLeftFlowerApproach, poses.rightLaunch);
     }
 
     private Path leftFlowerToCorridorHigh() {
-        return line(poses.redLeftFlowerBackout, corridorHigh).linear(poses.redLeftFlowerBackout, corridorHigh);
+        return line(poses.redLeftFlowerApproach, corridorHigh).linear(poses.redLeftFlowerApproach, corridorHigh);
     }
 
     @Override
@@ -192,36 +180,36 @@ public class FourCycleGardenFlowersPark extends AutoRoutine {
                 // Use setHive (not flipHive) so HiveVision applies its manual holdoff while the hive finishes tipping
                 robot.setHive(Hive.LEFT),
 
-                // 2. Garden pickup (nose-in, one push)
+                // 2. Garden pickup (nose-in, then back up and a second push for the corner pollen)
                 setStage("garden"),
                 robot.intake.intake(),
                 follow(follower, launchToGarden()),
                 follow(follower, gardenPushIn()).raceWith(waitMs(GARDEN_PUSH_TIMEOUT_MS)),
                 waitMs(GARDEN_DWELL_MS),
+                follow(follower, gardenBackUp()),
+                follow(follower, gardenPushIn2()).raceWith(waitMs(GARDEN_PUSH2_TIMEOUT_MS)),
+                waitMs(GARDEN_DWELL2_MS),
                 follow(follower, gardenBackOut()),
 
                 // 3. Up the alliance-wall corridor, past the far flower's approach spot, to the flower-side launch spot
                 setStage("to rear flower"),
                 follow(follower, gardenToCorridorLow()),
                 follow(follower, corridorUp()),
-                follow(follower, corridorToFarFlowerApproach()),
-                follow(follower, farFlowerApproachToLaunch()),
+                follow(follower, corridorToFarFlower()),
+                follow(follower, farFlowerToLaunch()),
 
                 // 4. Shoot the garden pollen into LEFT (still up assuming idle partner)
                 setStage("shoot garden -> LEFT"),
                 robot.shoot(),
 
-                // 5. Back to the approach spot, lower matchloader wedge, intake the rear flower, back out, raise wedge
+                // 5. Through the rear flower's approach to its Out spot, lower the wedge, push in and hold to intake its pollen, back out, raise it
                 setStage("rear flower intake"),
                 robot.intake.intake(),
-                follow(follower, launchToFarFlowerApproach()),
-                robot.matchloader.down(),
-                waitMs(MATCHLOADER_DROP_MS),
-                follow(follower, intoFarFlower()).raceWith(waitMs(FLOWER_PUSH_TIMEOUT_MS)),
-                waitMs(FLOWER_DWELL_MS),
-                follow(follower, outOfFarFlower()),
-                robot.matchloader.up(),
-                follow(follower, farFlowerApproachToLaunch()),
+                follow(follower, launchToFarFlower()),
+                // Wedge down at Out, up once backed out to Out
+                intakeAtFlower(poses.redFarFlowerApproach, poses.redFarFlowerOut, poses.redFarFlowerIn,
+                        sequential(robot.matchloader.down(), waitMs(MATCHLOADER_DROP_MS)), robot.matchloader.up()),
+                follow(follower, farFlowerToLaunch()),
 
                 // 6. Shoot the rear-flower pollen into LEFT (Tip #2) and verify tip with HiveVision
                 setStage("shoot rear flower -> LEFT"),
@@ -236,13 +224,9 @@ public class FourCycleGardenFlowersPark extends AutoRoutine {
                 follow(follower, corridorToLeftFlower()),
                 setStage("left flower intake"),
                 robot.intake.intake(),
-                robot.matchloader.down(),
-                waitMs(MATCHLOADER_DROP_MS),
-                follow(follower, toLeftFlower()),
-                follow(follower, intoLeftFlower()).raceWith(waitMs(FLOWER_PUSH_TIMEOUT_MS)),
-                waitMs(FLOWER_DWELL_MS),
-                follow(follower, leftFlowerBackout()),
-                robot.matchloader.up(),
+                // Wedge down at Out, up once backed out to Out
+                intakeAtFlower(poses.redLeftFlowerApproach, poses.redLeftFlowerOut, poses.redLeftFlowerIn,
+                        sequential(robot.matchloader.down(), waitMs(MATCHLOADER_DROP_MS)), robot.matchloader.up()),
 
                 // 8. Shoot left-flower pollen into whichever cell is up (RIGHT normally, LEFT fallback if Tip #2 missed)
                 lazy(this::shootLeftFlowerIntoUpCell)
@@ -303,8 +287,8 @@ public class FourCycleGardenFlowersPark extends AutoRoutine {
             return sequential(
                     setStage("fallback -> LEFT"),
                     follow(follower, leftFlowerToCorridorHigh()),
-                    follow(follower, corridorToFarFlowerApproach()),
-                    follow(follower, farFlowerApproachToLaunch()),
+                    follow(follower, corridorToFarFlower()),
+                    follow(follower, farFlowerToLaunch()),
                     robot.shoot()
             );
         }

@@ -15,14 +15,19 @@ import org.firstinspires.ftc.teamcode.core.Robot;
 
 /**
  * 1 Cycle + Garden + Flowers + Park: shoot the preloads, collect the garden pollen, intake the left (alliance-wall)
- * flower's pollen by sliding in and out against it, then drive to the opposite side and shoot all of it from the
+ * flower's pollen (push in and hold, AutoRoutine.intakeAtFlower), then drive to the opposite side and shoot all of it from the
  * flower-side launch spot (flowerLaunchHeading, as in {@link TwoCycleGardenParkKnockout}). Then intake the far
  * (rear-wall) flower's pollen the same way and park on the top side of the loading zone with it on board and the
  * intake still running.
  */
 public class OneCycleGardenParkWithFlowers extends AutoRoutine {
+    // On the way from the left flower to the far one: a straight line between them clips the end of the hive's foot
+    // (x 46.27..48.27, y up to 92.5), so go up at x = 31 first (Four Cycle's corridor)
+    private final Pose farSide;
+
     public OneCycleGardenParkWithFlowers(Robot robot, Alliance alliance) {
         super(robot, alliance);
+        farSide = poseFactory.of(31, 118, 90);
     }
 
     @Override
@@ -43,63 +48,43 @@ public class OneCycleGardenParkWithFlowers extends AutoRoutine {
         return line(poses.gardenBorder, poses.gardenIntake).linear(poses.gardenBorder, poses.gardenIntake);
     }
 
+    private Path gardenIntakeBack() {
+        return line(poses.gardenIntake, poses.gardenIntakeBack).linear(poses.gardenIntake, poses.gardenIntakeBack);
+    }
+
+    private Path gardenIntake2() {
+        return line(poses.gardenIntakeBack, poses.gardenIntake).linear(poses.gardenIntakeBack, poses.gardenIntake);
+    }
+
     private Path adjustBeforePark() {
         return line(poses.gardenIntake, poses.adjustToPark).linear(poses.gardenIntake, poses.adjustToPark);
     }
 
-    // Left flower: arrive at the Out spot facing the wall, slide In / Out / In, then back off the wall
-    private Path approachLeftFlower() {
-        return line(poses.adjustToPark, poses.redLeftFlowerApproach).linear(poses.adjustToPark, poses.redLeftFlowerApproach);
-    }
-
+    // Flowers: each is intakeAtFlower(Approach, Out, In), from and back to its Approach spot (FieldPoses)
     private Path toLeftFlower() {
-        return line(poses.redLeftFlowerApproach, poses.redLeftFlowerOut).linear(poses.redLeftFlowerApproach, poses.redLeftFlowerOut);
+        return lineBetween(poses.adjustToPark, poses.redLeftFlowerApproach);
     }
 
-    private Path leftFlowerIn() {
-        return line(poses.redLeftFlowerOut, poses.redLeftFlowerIn).linear(poses.redLeftFlowerOut, poses.redLeftFlowerIn);
+    // Left flower to the far side, up the alliance-wall side to stay clear of the hive's foot
+    private Path leftFlowerToFarSide() {
+        return lineBetween(poses.redLeftFlowerApproach, farSide);
     }
 
-    private Path leftFlowerOut() {
-        return line(poses.redLeftFlowerIn, poses.redLeftFlowerOut).linear(poses.redLeftFlowerIn, poses.redLeftFlowerOut);
+    private Path farSideToFarFlower() {
+        return lineBetween(farSide, poses.redFarFlowerApproach);
     }
 
-    private Path leftFlowerBackout() {
-        return line(poses.redLeftFlowerIn, poses.redLeftFlowerBackout).linear(poses.redLeftFlowerIn, poses.redLeftFlowerBackout);
+    // Opposite-side shot: from the far flower's approach spot to the flower-side launch spot, and back
+    private Path farFlowerToLaunch() {
+        return lineBetween(poses.redFarFlowerApproach, poses.flowerLaunchHeading);
     }
 
-    // Far flower: to the approach spot, Out, In, Out, In, then back to the approach spot
-    private Path farFlowerApproach() {
-        return line(poses.redLeftFlowerBackout, poses.redFarFlowerApproach).linear(poses.redLeftFlowerBackout, poses.redFarFlowerApproach);
-    }
-
-    // Opposite-side shot: from the approach spot to the flower-side launch spot, and back
-    private Path approachToLaunch() {
-        return line(poses.redFarFlowerApproach, poses.flowerLaunchHeading).linear(poses.redFarFlowerApproach, poses.flowerLaunchHeading);
-    }
-
-    private Path launchToApproach() {
-        return line(poses.flowerLaunchHeading, poses.redFarFlowerApproach).linear(poses.flowerLaunchHeading, poses.redFarFlowerApproach);
-    }
-
-    private Path toFarFlower() {
-        return line(poses.redFarFlowerApproach, poses.redFarFlowerOut).linear(poses.redFarFlowerApproach, poses.redFarFlowerOut);
-    }
-
-    private Path farFlowerIn() {
-        return line(poses.redFarFlowerOut, poses.redFarFlowerIn).linear(poses.redFarFlowerOut, poses.redFarFlowerIn);
-    }
-
-    private Path farFlowerOut() {
-        return line(poses.redFarFlowerIn, poses.redFarFlowerOut).linear(poses.redFarFlowerIn, poses.redFarFlowerOut);
-    }
-
-    private Path farFlowerReturn() {
-        return line(poses.redFarFlowerIn, poses.redFarFlowerApproach).linear(poses.redFarFlowerIn, poses.redFarFlowerApproach);
+    private Path launchToFarFlower() {
+        return lineBetween(poses.flowerLaunchHeading, poses.redFarFlowerApproach);
     }
 
     private Path park() {
-        return line(poses.redFarFlowerApproach, poses.topPark).linear(poses.redFarFlowerApproach, poses.topPark);
+        return lineBetween(poses.redFarFlowerApproach, poses.topPark);
     }
 
     @Override
@@ -113,42 +98,33 @@ public class OneCycleGardenParkWithFlowers extends AutoRoutine {
                 // Tip
                 robot.flipHive(),
 
-                // Garden: drive in once, intaking
+                // Garden: drive in twice, backing up between, so the corner ball can roll out for the second try
                 follow(follower, prepareGardenIntake()),
                 follow(follower, gardenIntake1()).raceWith(waitMs(1500)),
                 waitMs(1000),
+                // Back up and push in again, so a ball left in the corner gets a second try
+                follow(follower, gardenIntakeBack()),
+                follow(follower, gardenIntake2()).raceWith(waitMs(1500)),
+                waitMs(1000),
                 follow(follower, adjustBeforePark()),
 
-                // Left flower: slide in and out against it, intaking its pollen
-                robot.intake.intake(),
-                follow(follower, approachLeftFlower()),
+                // Left flower: through its approach, push in, hold with the intake on, back out
                 follow(follower, toLeftFlower()),
-                follow(follower, leftFlowerIn()).raceWith(waitMs(1000)),
-                waitMs(500),
-                follow(follower, leftFlowerOut()),
-                follow(follower, leftFlowerIn()).raceWith(waitMs(1000)),
-                waitMs(500),
-                follow(follower, leftFlowerBackout()),
+                intakeAtFlower(poses.redLeftFlowerApproach, poses.redLeftFlowerOut, poses.redLeftFlowerIn),
 
-                // Opposite side: around the hive's foot (via the far flower's approach spot) to the flower-side launch
+                // Opposite side: up the alliance-wall side, past the far flower's approach spot, to the flower-side launch
                 // spot, and shoot the garden + left flower pollen
-                follow(follower, farFlowerApproach()),
-                follow(follower, approachToLaunch()),
+                follow(follower, leftFlowerToFarSide()),
+                follow(follower, farSideToFarFlower()),
+                follow(follower, farFlowerToLaunch()),
                 robot.shoot(),
                 // Second tip (as in Two Cycle Garden Park Knockout)
                 robot.flipHive(),
 
-                // Far flower: back to the approach spot, Out, slide In / Out / In (intaking), then back to the approach
-                // spot. Its pollen is carried into the park
-                robot.intake.intake(),
-                follow(follower, launchToApproach()),
-                follow(follower, toFarFlower()),
-                follow(follower, farFlowerIn()).raceWith(waitMs(1000)),
-                waitMs(500),
-                follow(follower, farFlowerOut()),
-                follow(follower, farFlowerIn()).raceWith(waitMs(1000)),
-                waitMs(500),
-                follow(follower, farFlowerReturn())
+                // Far flower: through its approach to its Out spot, push in, hold with the intake on, back out. Its pollen is carried into
+                // the park
+                follow(follower, launchToFarFlower()),
+                intakeAtFlower(poses.redFarFlowerApproach, poses.redFarFlowerOut, poses.redFarFlowerIn)
         );
 
         return sequential(

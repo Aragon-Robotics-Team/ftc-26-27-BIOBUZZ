@@ -24,6 +24,8 @@ public class FieldPoses {
     public final Pose gardenBorder;
     /** Inside the garden, at the end of the intake drive. */
     public final Pose gardenIntake;
+    /** Back up to try again (Dec 12: one push left pollen in the garden, so the back-and-forth is back). */
+    public final Pose gardenIntakeBack;
     /** After garden intake, adjust position to not hit flower */
     public final Pose adjustToPark;
     /** Bottom side of the loading zone. */
@@ -53,26 +55,26 @@ public class FieldPoses {
 //     /** Out from our garden corner, the ball camera on the garden's row of pollen. */
 //     public final Pose gardenLook;
 
-    /**
-     * Knock out the balls from flowers
-     * */
-    /** Adjust so don't hit flower. */
-    public final Pose redLeftFlowerApproach;
-    /** Go in to flower by red alliance side. */
-    public final Pose redLeftFlowerIn;
-    /** Back out slightly of flower by red alliance side. */
-    public final Pose redLeftFlowerOut;
-    /** Backed off the alliance wall. */
-    public final Pose redLeftFlowerBackout;
-    /**
-     * Approach far flower, facing the rear wall. The far-flower routines start from here and come back here before
-     * parking (Dec 11: replaced the old adjust and backout spots).
+    /*
+     * The flowers: every auto uses these three spots per flower, so tune them here only. Each visit
+     * (AutoRoutine.intakeAtFlower) comes in through Approach, goes to Out, pushes in toward In (FLOWER_PUSH_MS at
+     * most), holds there FLOWER_INTAKE_MS with the intake on, and backs out through Out to Approach. Routes to and
+     * from a flower start and end at its Approach, which keeps them clear of the hive. Four / Three Cycle drop the
+     * matchloader wedge at Out: Out keeps the lowered wedge's tip (ROBOT_LENGTH / 2 + 5 in ahead of center) about 1 in
+     * clear of the flower's base.
      */
+    /** Alliance-wall (close) flower: where routes to and from it start and end, clear of the hive. */
+    public final Pose redLeftFlowerApproach;
+    /** Alliance-wall (close) flower, column at y = 48: facing the wall, backed off it. */
+    public final Pose redLeftFlowerOut;
+    /** Alliance-wall flower: pushed in, front bumper at the flower's base. */
+    public final Pose redLeftFlowerIn;
+    /** Rear-wall (far) flower, facing the rear wall: where routes to and from it start and end, clear of the hive. */
     public final Pose redFarFlowerApproach;
-    /** Go in to far flower by red alliance side. */
-    public final Pose redFarFlowerIn;
-    /** Back out slightly of far flower by red alliance side. */
+    /** Rear-wall (far) flower, column at x = 48 to 48.6: facing the rear wall, backed off it. */
     public final Pose redFarFlowerOut;
+    /** Rear-wall flower: pushed in (past where it can get to, so it keeps pressing until FLOWER_PUSH_MS). */
+    public final Pose redFarFlowerIn;
 
     /** Where to shoot into a cell from (rightLaunch / leftLaunch). */
     public Pose launch(Hive cell) {
@@ -88,6 +90,7 @@ public class FieldPoses {
         startLaunch = poseFactory.of(59.808, 15.1732, 90);
         gardenBorder = poseFactory.of(9.577, 28.2910, -90);
         gardenIntake = poseFactory.of(9.561, 13.2993, -90);
+        gardenIntakeBack = poseFactory.of(9.561, 25.2993, -90);
         adjustToPark = poseFactory.of(38.561, 24.2993, -90);
         bottomPark = poseFactory.of(10.5389, 96.1701, 0);
         topPark = poseFactory.of(11.4049, 124.6458, 0);
@@ -101,12 +104,15 @@ public class FieldPoses {
 //         // The camera looks 20° left of the intake (RobotConstants.BallVision.YAW): heading = where to look - 20°
         allianceWallStart = poseFactory.of(RobotConstants.Field.WALL + RobotConstants.Field.ROBOT_LENGTH / 2, 36, 0);
 //         gardenLook = poseFactory.of(30, 16, 190);
-        redLeftFlowerApproach = poseFactory.of(23,60.8,180);
-        redLeftFlowerIn = poseFactory.of(0.0, 70.4, 180);
-        redLeftFlowerOut = poseFactory.of(12.0, 70.4, 180);
-        redLeftFlowerBackout = poseFactory.of(20.3, 60.8, 180);
-        redFarFlowerApproach = poseFactory.of(46.5,118.3,90);
-        redFarFlowerIn = poseFactory.of(46.9, 140, 90);
-        redFarFlowerOut = poseFactory.of(66.7, 128.6, 90);
+        // Dec 12, close flower: the old spots (y 60.8 to 70.4) were almost a tile off in y; the column is at y = 48.
+        // x as the Dec 10 design: out at 22.5 (wedge tip 9.25, flower base at 7.6), in to 16
+        redLeftFlowerApproach = poseFactory.of(23, 60.8, 180);
+        redLeftFlowerOut = poseFactory.of(22.5, 48, 180);
+        redLeftFlowerIn = poseFactory.of(16.0, 48, 180);
+        // Dec 12, far flower: at x = 46.9 it missed to the left; moved 3 in right (+x, the robot's right facing the
+        // rear wall). Out at y = 122 (wedge tip 135.25, flower base at 136.4), so the push in is short
+        redFarFlowerApproach = poseFactory.of(46.5, 118.3, 90);
+        redFarFlowerOut = poseFactory.of(50.0, 122.0, 90);
+        redFarFlowerIn = poseFactory.of(50.0, 140, 90);
     }
 }

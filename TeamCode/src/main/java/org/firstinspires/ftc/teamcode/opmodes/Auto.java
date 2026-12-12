@@ -99,6 +99,7 @@ public class Auto extends OpMode {
 
         robot.start();
         robot.launcher.setHoodNudge(Math.toRadians(RobotConstants.Launcher.AUTO_HOOD_OFFSET_DEG));
+        robot.launcher.setTurretNudge(Math.toRadians(RobotConstants.Launcher.AUTO_TURRET_OFFSET_DEG));
         // Every run is logged for the path planner (tools/path-planner, Logs tab)
         pathLog = PathLog.start(hardwareMap, follower, selected.toString(), MatchState.alliance);
         schedule(routine.autoRoutine());

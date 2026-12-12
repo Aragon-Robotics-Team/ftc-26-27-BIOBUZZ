@@ -29,27 +29,12 @@ public class OneCycleGardenParkWithM extends AutoRoutine {
     }
 
     // Path methods
-    private Path leftFlowerApproach() {
-        return line(poses.farStart, poses.redLeftFlowerBackout).linear(poses.farStart, poses.redLeftFlowerBackout);
-    }
     private Path toLeftFlower() {
-        return line(poses.redLeftFlowerBackout, poses.redLeftFlowerOut).linear(poses.redLeftFlowerBackout, poses.redLeftFlowerOut);
-    }
-
-    private Path leftFlowerIn() {
-        return line(poses.redLeftFlowerOut, poses.redLeftFlowerIn).linear(poses.redLeftFlowerOut, poses.redLeftFlowerIn);
-    }
-
-    private Path leftFlowerOut() {
-        return line(poses.redLeftFlowerIn, poses.redLeftFlowerOut).linear(poses.redLeftFlowerIn, poses.redLeftFlowerOut);
-    }
-
-    private Path leftFlowerBackout() {
-        return line(poses.redLeftFlowerIn, poses.redLeftFlowerBackout).linear(poses.redLeftFlowerIn, poses.redLeftFlowerBackout);
+        return lineBetween(poses.farStart, poses.redLeftFlowerApproach);
     }
 
     private Path adjustBeforeShoot() {
-        return line(poses.redLeftFlowerBackout, poses.adjustToPark).linear(poses.redLeftFlowerBackout, poses.adjustToPark);
+        return lineBetween(poses.redLeftFlowerApproach, poses.adjustToPark);
     }
     private Path outToShoot() {
         return line(poses.adjustToPark, poses.startLaunch).linear(poses.adjustToPark, poses.startLaunch);
@@ -70,18 +55,12 @@ public class OneCycleGardenParkWithM extends AutoRoutine {
                 robot.launcher.idle(),
                 waitMs(15000),
                 robot.intake.intake(),
-                follow(follower, leftFlowerApproach()),
+                // Left flower: through its approach, push in, hold with the intake on, back out
                 follow(follower, toLeftFlower()),
-                follow(follower, leftFlowerIn()).raceWith(waitMs(1000)),
-                waitMs(500),
-                follow(follower, leftFlowerOut()),
-                follow(follower, leftFlowerIn()).raceWith(waitMs(1000)),
-                waitMs(500),
-                follow(follower, leftFlowerOut())
+                intakeAtFlower(poses.redLeftFlowerApproach, poses.redLeftFlowerOut, poses.redLeftFlowerIn)
         );
 
         Command shoot = sequential(
-                follow(follower, leftFlowerBackout()),
                 follow(follower, adjustBeforeShoot()),
                 follow(follower, outToShoot()),
                 waitMs(1000),

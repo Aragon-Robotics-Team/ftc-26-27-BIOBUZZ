@@ -20,11 +20,12 @@ import org.firstinspires.ftc.teamcode.core.Robot;
  * <ol>
  *   <li>From {@code start}, drive to {@code startLaunch} and shoot the preloads into the RIGHT cell (Tip #1, LEFT cell
  *       now up).</li>
- *   <li>{@code gardenBorder} → {@code gardenIntake} to intake the garden pollen in one push, then back out.</li>
+ *   <li>{@code gardenBorder} → {@code gardenIntake} to intake the garden pollen, back up and push in again, then
+ *       back out.</li>
  *   <li>Drive up the alliance-wall corridor, past {@code redFarFlowerApproach} to {@code flowerLaunchHeading}, and
  *       shoot the garden pollen into LEFT.</li>
- *   <li>Back to {@code redFarFlowerApproach}, lower the matchloader, push in to {@code redFarFlowerIn}, back out, raise
- *       it, and shoot from {@code flowerLaunchHeading} into LEFT.</li>
+ *   <li>To {@code redFarFlowerOut}, lower the matchloader, push in toward {@code redFarFlowerIn} and hold, back out,
+ *       raise it, and shoot from {@code flowerLaunchHeading} into LEFT.</li>
  *   <li>Park on {@code topPark} (the rear end of the loading zone), which is right there.</li>
  * </ol>
  * No tip check after the last volley: it only matters for where a fourth volley would go.
@@ -44,36 +45,36 @@ public class ThreeCycleGardenFlowerPark extends FourCycleGardenFlowersPark {
                 // setHive (not flipHive) so HiveVision holds off while the hive finishes tipping
                 robot.setHive(Hive.LEFT),
 
-                // 2. Garden pickup (nose-in, one push)
+                // 2. Garden pickup (nose-in, then back up and a second push for the corner pollen)
                 setStage("garden"),
                 robot.intake.intake(),
                 follow(follower, launchToGarden()),
                 follow(follower, gardenPushIn()).raceWith(waitMs(GARDEN_PUSH_TIMEOUT_MS)),
                 waitMs(GARDEN_DWELL_MS),
+                follow(follower, gardenBackUp()),
+                follow(follower, gardenPushIn2()).raceWith(waitMs(GARDEN_PUSH2_TIMEOUT_MS)),
+                waitMs(GARDEN_DWELL2_MS),
                 follow(follower, gardenBackOut()),
 
                 // 3. Up the alliance-wall corridor, past the far flower's approach spot, to the flower-side launch spot
                 setStage("to rear flower"),
                 follow(follower, gardenToCorridorLow()),
                 follow(follower, corridorUp()),
-                follow(follower, corridorToFarFlowerApproach()),
-                follow(follower, farFlowerApproachToLaunch()),
+                follow(follower, corridorToFarFlower()),
+                follow(follower, farFlowerToLaunch()),
 
                 // 4. Cycle 2: garden pollen into LEFT
                 setStage("shoot garden -> LEFT"),
                 robot.shoot(),
 
-                // 5. Rear flower: back to the approach spot, matchloader down, intake, back out, matchloader up
+                // 5. Rear flower: through its approach to its Out spot, matchloader down, push in and hold, back out, matchloader up
                 setStage("rear flower intake"),
                 robot.intake.intake(),
-                follow(follower, launchToFarFlowerApproach()),
-                robot.matchloader.down(),
-                waitMs(MATCHLOADER_DROP_MS),
-                follow(follower, intoFarFlower()).raceWith(waitMs(FLOWER_PUSH_TIMEOUT_MS)),
-                waitMs(FLOWER_DWELL_MS),
-                follow(follower, outOfFarFlower()),
-                robot.matchloader.up(),
-                follow(follower, farFlowerApproachToLaunch()),
+                follow(follower, launchToFarFlower()),
+                // Wedge down at Out, up once backed out to Out
+                intakeAtFlower(poses.redFarFlowerApproach, poses.redFarFlowerOut, poses.redFarFlowerIn,
+                        sequential(robot.matchloader.down(), waitMs(MATCHLOADER_DROP_MS)), robot.matchloader.up()),
+                follow(follower, farFlowerToLaunch()),
 
                 // 6. Cycle 3: rear-flower pollen into LEFT
                 setStage("shoot rear flower -> LEFT"),

@@ -40,6 +40,14 @@ public class OneCycleGardenPark extends AutoRoutine {
         return line(poses.gardenBorder, poses.gardenIntake).linear(poses.gardenBorder, poses.gardenIntake);
     }
 
+    private Path gardenIntakeBack() {
+        return line(poses.gardenIntake, poses.gardenIntakeBack).linear(poses.gardenIntake, poses.gardenIntakeBack);
+    }
+
+    private Path gardenIntake2() {
+        return line(poses.gardenIntakeBack, poses.gardenIntake).linear(poses.gardenIntakeBack, poses.gardenIntake);
+    }
+
     private Path adjustBeforePark() {
         return line(poses.gardenIntake, poses.adjustToPark).linear(poses.gardenIntake, poses.adjustToPark);
     }
@@ -62,6 +70,10 @@ public class OneCycleGardenPark extends AutoRoutine {
                 // Garden: intake on the way in, stop once back out
                 follow(follower, prepareGardenIntake()),
                 follow(follower, gardenIntake1()).raceWith(waitMs(1500)),
+                waitMs(1000),
+                // Back up and push in again, so a ball left in the corner gets a second try
+                follow(follower, gardenIntakeBack()),
+                follow(follower, gardenIntake2()).raceWith(waitMs(1500)),
                 waitMs(1000),
                 follow(follower, adjustBeforePark())
         );

@@ -1,6 +1,13 @@
 package org.firstinspires.ftc.teamcode.routines;
 
+import static com.pedropathing.api.Paths.line;
+import static com.pedropathing.ivy.commands.Commands.instant;
+import static com.pedropathing.ivy.commands.Commands.waitMs;
 import static com.pedropathing.ivy.commands.Commands.waitUntil;
+import static com.pedropathing.ivy.groups.Groups.sequential;
+import static com.pedropathing.ivy.pedro.PedroCommands.follow;
+import static org.firstinspires.ftc.teamcode.core.RobotConstants.Intake.FLOWER_INTAKE_MS;
+import static org.firstinspires.ftc.teamcode.core.RobotConstants.Intake.FLOWER_PUSH_MS;
 
 import com.pedropathing.api.PoseFactory;
 import com.pedropathing.follower.Follower;
@@ -69,5 +76,33 @@ public abstract class AutoRoutine {
             int segment = follower.pathIndex();
             return segment > marker.segment || (segment == marker.segment && follower.parametricCompletion() >= marker.t);
         });
+    }
+
+    /** A straight line from one pose to another, turning steadily from the one heading to the other. */
+    protected static Path lineBetween(Pose from, Pose to) {
+        return line(from, to).linear(from, to);
+    }
+
+    /**
+     * Intake a flower's pollen (FieldPoses' Approach / Out / In for it), from and back to its Approach spot: to Out,
+     * push in toward In for up to FLOWER_PUSH_MS (In is past where the robot can get to), hold there FLOWER_INTAKE_MS
+     * with the intake on, back out to Out, then to Approach.
+     */
+    protected Command intakeAtFlower(Pose approach, Pose out, Pose in) {
+        return intakeAtFlower(approach, out, in, instant(() -> {}), instant(() -> {}));
+    }
+
+    /** {@link #intakeAtFlower(Pose, Pose, Pose)}, running {@code atOut} at Out before the push, {@code leaving} after. */
+    protected Command intakeAtFlower(Pose approach, Pose out, Pose in, Command atOut, Command leaving) {
+        return sequential(
+                robot.intake.intake(),
+                follow(follower, lineBetween(approach, out)),
+                atOut,
+                follow(follower, lineBetween(out, in)).raceWith(waitMs((long) FLOWER_PUSH_MS)),
+                waitMs((long) FLOWER_INTAKE_MS),
+                follow(follower, lineBetween(in, out)),
+                leaving,
+                follow(follower, lineBetween(out, approach))
+        );
     }
 }

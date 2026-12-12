@@ -20,7 +20,7 @@ import org.firstinspires.ftc.teamcode.core.Robot;
 /**
  * 2 Cycles (Garden) + Far Flower + Park (doc/auto-pathing.md, doc/autoPP/red_2cycle_park.pp): shoot the preloads,
  * collect the garden pollen, drive up the middle and shoot it from the flower-side launch spot, intake the far
- * (rear-wall) flower's pollen by sliding in and out against it, then shoot that into whichever cell is up and park:
+ * (rear-wall) flower's pollen (push in and hold, AutoRoutine.intakeAtFlower), then shoot that into whichever cell is up and park:
  * <ul>
  *   <li>LEFT (rear) cell up: from the flower-side launch spot, then park on the top side of the loading zone.</li>
  *   <li>RIGHT (audience) cell up: its opening faces the audience wall, so it can't be shot from the flower side (the
@@ -68,6 +68,14 @@ public class TwoCycleGardenParkKnockout extends AutoRoutine {
         return line(poses.gardenBorder, poses.gardenIntake).linear(poses.gardenBorder, poses.gardenIntake);
     }
 
+    private Path gardenIntakeBack() {
+        return line(poses.gardenIntake, poses.gardenIntakeBack).linear(poses.gardenIntake, poses.gardenIntakeBack);
+    }
+
+    private Path gardenIntake2() {
+        return line(poses.gardenIntakeBack, poses.gardenIntake).linear(poses.gardenIntakeBack, poses.gardenIntake);
+    }
+
     private Path gardenToCenterLine() {
         return line(poses.gardenIntake, poses.gardenCenterLine).linear(poses.gardenIntake, poses.gardenCenterLine);
     }
@@ -80,29 +88,13 @@ public class TwoCycleGardenParkKnockout extends AutoRoutine {
         return line(poses.flowerLaunch, poses.flowerLaunchHeading).linear(poses.flowerLaunch, poses.flowerLaunchHeading);
     }
 
-    // Far flower: to the approach spot, Out, In, Out, In, then back to the approach spot
-    private Path farFlowerApproach() {
-        return line(poses.flowerLaunchHeading, poses.redFarFlowerApproach).linear(poses.flowerLaunchHeading, poses.redFarFlowerApproach);
-    }
-
+    // Far flower: intakeAtFlower(Approach, Out, In), from and back to its Approach spot (FieldPoses)
     private Path toFarFlower() {
-        return line(poses.redFarFlowerApproach, poses.redFarFlowerOut).linear(poses.redFarFlowerApproach, poses.redFarFlowerOut);
-    }
-
-    private Path farFlowerIn() {
-        return line(poses.redFarFlowerOut, poses.redFarFlowerIn).linear(poses.redFarFlowerOut, poses.redFarFlowerIn);
-    }
-
-    private Path farFlowerOut() {
-        return line(poses.redFarFlowerIn, poses.redFarFlowerOut).linear(poses.redFarFlowerIn, poses.redFarFlowerOut);
-    }
-
-    private Path farFlowerReturn() {
-        return line(poses.redFarFlowerIn, poses.redFarFlowerApproach).linear(poses.redFarFlowerIn, poses.redFarFlowerApproach);
+        return lineBetween(poses.flowerLaunchHeading, poses.redFarFlowerApproach);
     }
 
     // Flower pollen into the LEFT cell: from the flower-side launch spot, park top
-    private Path approachToLaunch() {
+    private Path farFlowerToLaunch() {
         return line(poses.redFarFlowerApproach, poses.flowerLaunchHeading).linear(poses.redFarFlowerApproach, poses.flowerLaunchHeading);
     }
 
@@ -112,7 +104,7 @@ public class TwoCycleGardenParkKnockout extends AutoRoutine {
 
     // Flower pollen into the RIGHT cell: back down the middle (the way the garden pollen came up) to rightLaunch,
     // park bottom
-    private Path approachToFlowerLaunch() {
+    private Path farFlowerToFlowerLaunch() {
         return line(poses.redFarFlowerApproach, poses.flowerLaunch).linear(poses.redFarFlowerApproach, poses.flowerLaunch);
     }
 
@@ -128,8 +120,8 @@ public class TwoCycleGardenParkKnockout extends AutoRoutine {
         return line(poses.rightLaunch, poses.bottomPark).linear(poses.rightLaunch, poses.bottomPark);
     }
 
-    // Out of time for the RIGHT trip: keep the balls and park top from the approach spot
-    private Path approachToTopPark() {
+    // Out of time for the RIGHT trip: keep the balls and park top from the far flower's approach spot
+    private Path farFlowerToTopPark() {
         return line(poses.redFarFlowerApproach, poses.topPark).linear(poses.redFarFlowerApproach, poses.topPark);
     }
 
@@ -147,6 +139,10 @@ public class TwoCycleGardenParkKnockout extends AutoRoutine {
                 follow(follower, prepareGardenIntake()),
                 follow(follower, gardenIntake1()).raceWith(waitMs(1500)),
                 waitMs(1000),
+                // Back up and push in again, so a ball left in the corner gets a second try
+                follow(follower, gardenIntakeBack()),
+                follow(follower, gardenIntake2()).raceWith(waitMs(1500)),
+                waitMs(1000),
                 follow(follower, gardenToCenterLine()),
 
                 // Up the middle to the other side and shoot the garden pollen
@@ -156,16 +152,9 @@ public class TwoCycleGardenParkKnockout extends AutoRoutine {
                 // Second tip
                 robot.flipHive(),
 
-                // Far flower: approach, Out, slide In / Out / In (intaking), then back to the approach spot
-                robot.intake.intake(),
-                follow(follower, farFlowerApproach()),
+                // Far flower: through its approach to its Out spot, push in, hold with the intake on, back out
                 follow(follower, toFarFlower()),
-                follow(follower, farFlowerIn()).raceWith(waitMs(1000)),
-                waitMs(500),
-                follow(follower, farFlowerOut()),
-                follow(follower, farFlowerIn()).raceWith(waitMs(1000)),
-                waitMs(500),
-                follow(follower, farFlowerReturn())
+                intakeAtFlower(poses.redFarFlowerApproach, poses.redFarFlowerOut, poses.redFarFlowerIn)
         );
 
         return sequential(
@@ -183,20 +172,20 @@ public class TwoCycleGardenParkKnockout extends AutoRoutine {
     private Command shootFlowerPollenAndPark() {
         if (MatchState.hive == Hive.LEFT) {
             return sequential(
-                    deadline(sequential(follow(follower, approachToLaunch()), robot.shoot()),
+                    deadline(sequential(follow(follower, farFlowerToLaunch()), robot.shoot()),
                             robot.aimAtHive(), robot.enableFlywheel()),
                     follow(follower, launchToTopPark()));
         }
         if (clock.seconds() <= AUDIENCE_SHOT_LATEST_S) {
             return sequential(
                     deadline(sequential(
-                                    follow(follower, approachToFlowerLaunch()),
+                                    follow(follower, farFlowerToFlowerLaunch()),
                                     follow(follower, flowerLaunchToCenterLine()),
                                     follow(follower, centerLineToRightLaunch()),
                                     robot.shoot()),
                             robot.aimAtHive(), robot.enableFlywheel()),
                     follow(follower, rightLaunchToBottomPark()));
         }
-        return follow(follower, approachToTopPark());
+        return follow(follower, farFlowerToTopPark());
     }
 }

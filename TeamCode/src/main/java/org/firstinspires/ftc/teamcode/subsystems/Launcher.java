@@ -424,6 +424,11 @@ public class Launcher implements Subsystem {
         hoodNudge = radians;
     }
 
+    /** Set the turret nudge straight (radians, + left / CCW, - right). Auto starts with AUTO_TURRET_OFFSET_DEG. */
+    public void setTurretNudge(double radians) {
+        turretNudge = radians;
+    }
+
     /** Zero the operator's flywheel, hood and turret nudges. */
     public Command clearNudges() {
         return instant(() -> {
