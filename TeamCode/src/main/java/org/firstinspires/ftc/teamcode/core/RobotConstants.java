@@ -123,7 +123,7 @@ public class RobotConstants {
 
         // Aim from the up cell's tags (core.AimCorrection): where the Limelight sees them against where the pose puts
         // them moves the aim target by the difference. The pose itself isn't changed. Off: aim from the pose alone
-        public static boolean AIM_FROM_TAGS = true;
+        public static boolean AIM_FROM_TAGS = false;
         public static double AIM_SMOOTHING = 0.3;         // share of each new frame's offset taken (1: latest frame only)
         public static double MAX_AIM_CORRECTION = 12;     // inches: a frame saying the pose is further off is a misread
         public static double AIM_HEIGHT_TOLERANCE = 6;    // inches: an up-cell tag further off in height = hive tipped
@@ -509,8 +509,9 @@ public class RobotConstants {
         // Calibration OpMode; it lives in /sdcard/FIRST/data/shot_table.csv on the robot. The repo's copy,
         // TeamCode/src/main/assets/shot_table.csv, is used when the robot has no file of its own.
         // With the table empty (or this false) the flywheel goes back to the model.
-        // Off Nov 14: the model sets the flywheel speed
-        public static boolean USE_SHOT_TABLE = false;
+        // Off Nov 14: the model sets the flywheel speed. On Dec 11: the model's hood was far off, so the table now
+        // records the hood too, and sets both (entries with a hood; until there are any, the hood is the model's)
+        public static boolean USE_SHOT_TABLE = true;
         // How far past the nearest / farthest entry (inches) the table still extrapolates and calls it a shot
         public static double SHOT_TABLE_EXTRAPOLATE = 12;
         // Entries within this many inches of each other are averaged into one point before interpolating, so repeat

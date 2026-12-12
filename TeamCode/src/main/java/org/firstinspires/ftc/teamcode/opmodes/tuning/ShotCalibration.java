@@ -104,12 +104,16 @@ public class ShotCalibration extends OpMode {
     private Result current; // at the DRAG_COEFFICIENT in RobotConstants
     private Result fitted;  // at the best drag, or null
     private String message = "";
+    private boolean savedUseShotTable; // USE_SHOT_TABLE before this OpMode turned it off; put back at stop
     /** Red-side corner picked during init, or null. Turned into a pose at start, once the alliance is final. */
     private Pose initCorner = null;
 
     @Override
     public void init() {
         Scheduler.reset();
+        // This fits the shot model, so the flywheel and hood have to come from the model, not the shot table
+        savedUseShotTable = RobotConstants.Launcher.USE_SHOT_TABLE;
+        RobotConstants.Launcher.USE_SHOT_TABLE = false;
 
         robot = new Robot(hardwareMap);
         robot.hiveVision.setEnabled(true); // the up cell, like TeleOp
@@ -165,6 +169,7 @@ public class ShotCalibration extends OpMode {
     public void stop() {
         Scheduler.reset();
         robot.stop();
+        RobotConstants.Launcher.USE_SHOT_TABLE = savedUseShotTable;
     }
 
     private double driveScale() {

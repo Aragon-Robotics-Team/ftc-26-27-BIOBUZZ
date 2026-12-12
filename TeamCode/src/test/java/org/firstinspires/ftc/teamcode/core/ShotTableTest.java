@@ -113,4 +113,46 @@ public class ShotTableTest {
         assertEquals("LEFT", back.hive);
         assertNull(ShotTable.parse("distance_in,velocity_ticks_per_s,x,y,heading_deg,alliance,hive"));
     }
+
+    @Test
+    public void hoodRoundTripsAndOldLinesHaveNone() {
+        ShotTable.Entry e = new ShotTable.Entry(52.3, 1450, 0.4375, 10, 20, Math.toRadians(30), "RED", "LEFT");
+        ShotTable.Entry back = ShotTable.parse(ShotTable.format(e));
+        assertNotNull(back);
+        assertEquals(0.4375, back.hood, 1e-4);
+        assertEquals(1450, back.velocity, 1e-9);
+
+        ShotTable.Entry old = ShotTable.parse("29.74,820.0,73.08,28.83,119.9,RED,RIGHT");
+        assertNotNull(old);
+        assertFalse(old.hasHood());
+        ShotTable.Entry none = ShotTable.parse(ShotTable.format(old));
+        assertNotNull(none);
+        assertFalse(none.hasHood());
+    }
+
+    @Test
+    public void interpolatesTheHoodLikeTheSpeed() {
+        List<ShotTable.Entry> t = new ArrayList<>();
+        ShotTable.addTo(t, new ShotTable.Entry(40, 1300, 0.30));
+        ShotTable.addTo(t, new ShotTable.Entry(60, 1500, 0.50));
+        assertEquals(0.40, ShotTable.hoodAt(t, 50), 1e-9);
+        assertEquals(0.25, ShotTable.hoodAt(t, 35), 1e-9);
+        assertEquals(1.0, ShotTable.hoodAt(t, 200), 1e-9); // kept to the servo's 0..1
+        assertTrue(Double.isNaN(ShotTable.hoodAt(table(new double[] {50, 1400}), 50)));
+    }
+
+    @Test
+    public void entriesWithoutAHoodAreDroppedOnceAnyHasOne() {
+        List<ShotTable.Entry> t = table(new double[] {40, 900}, new double[] {80, 900});
+        assertEquals(900, ShotTable.velocityAt(t, 60), 1e-9);
+        ShotTable.addTo(t, new ShotTable.Entry(50, 1400, 0.4));
+        ShotTable.addTo(t, new ShotTable.Entry(70, 1600, 0.6));
+        // Only the two with a hood: the old 900s at 40 and 80 no longer pull the speed down
+        assertEquals(1500, ShotTable.velocityAt(t, 60), 1e-9);
+        assertEquals(0.5, ShotTable.hoodAt(t, 60), 1e-9);
+        assertEquals(2, ShotTable.curve(t).size());
+        // Coverage is the hood entries' range too
+        double extra = RobotConstants.Launcher.SHOT_TABLE_EXTRAPOLATE;
+        assertFalse(ShotTable.covers(t, 50 - extra - 0.1));
+    }
 }

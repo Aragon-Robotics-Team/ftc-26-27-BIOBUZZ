@@ -45,7 +45,7 @@ import java.util.function.Supplier;
  * <p>
  * Aiming simulates every shot ({@link ShotSolver}). The flywheel's target speed is the plan: the speed for a shot with
  * the hood at the planned angle for the distance (from the measured {@link ShotTable} instead, when it has entries and
- * USE_SHOT_TABLE is on). The flywheel allows for at most FLYWHEEL_MOVE_LIMIT of the robot's speed: it can't brake, so
+ * USE_SHOT_TABLE is on; the hood too, when the table's entries have one). The flywheel allows for at most FLYWHEEL_MOVE_LIMIT of the robot's speed: it can't brake, so
  * it shouldn't spin up for a fast drive that ends in a standing shot. With HOOD_COMPENSATION the hood and turret are
  * then solved every loop from the flywheel's measured speed and the robot's full motion, so the hood makes up for the
  * flywheel dropping after a ball and for driving toward or away from the hive. Without it (or with the shot table)
@@ -109,6 +109,10 @@ public class Launcher implements Subsystem {
     private double hoodEstimate = hoodTarget; // where the servo has probably got to, from HOOD_SPEED
     private double hoodPositionSent = Double.NaN;
     private final ElapsedTime hoodTimer = new ElapsedTime();
+    // A hood angle set by hand (Shot Table Calibration), held whatever the shot says; NaN when not
+    private double hoodOverride = Double.NaN;
+    // The hood came from the shot table on aimAt()'s last loop
+    private boolean hoodFromTable = false;
 
     // Operator corrections for drift in the velocity table or localization. New every OpMode, so they reset each match.
     private double velocityNudge = 0;
@@ -338,13 +342,45 @@ public class Launcher implements Subsystem {
                 if (hoodShot.feasible) aim = hoodShot;
             }
             setTurretTarget(aim.turretAngle + turretNudge, aim.turretRate);
-            hoodTarget = ShotSolver.clampHood(aim.hoodAngle);
+            hoodTarget = ShotSolver.clampHood(hoodFor(aim));
         }).setEnd(end -> {
             // Hold the last angle; a leftover feedforward would drag the turret off it
             turretTargetRate = 0;
             turretShot = null;
             hoodShot = null;
+            hoodFromTable = false;
         }).requiring(turretLock, hood);
+    }
+
+    /**
+     * Where aimAt() puts the hood: the hand-set angle if there is one, else the shot table's hood while the flywheel
+     * runs on the table and its entries have one, else the shot's.
+     */
+    private double hoodFor(Shot aim) {
+        hoodFromTable = false;
+        if (!Double.isNaN(hoodOverride)) return hoodOverride;
+        if (usingTable) {
+            double position = ShotTable.hoodAt(tableDistance);
+            if (!Double.isNaN(position)) {
+                hoodFromTable = true;
+                return hoodAngleAt(position);
+            }
+        }
+        return aim.hoodAngle;
+    }
+
+    /**
+     * Hold the hood at this launch angle (radians, kept to the hood range) whatever the shot says; NaN goes back to
+     * the shot. For the Shot Table Calibration, where the operator sets the hood by hand.
+     */
+    public void setHoodOverride(double angle) {
+        hoodOverride = Double.isNaN(angle) ? Double.NaN : ShotSolver.clampHood(angle);
+        if (!Double.isNaN(hoodOverride)) hoodTarget = hoodOverride;
+    }
+
+    /** True while aimAt() takes the hood from the shot table. */
+    public boolean isHoodFromTable() {
+        return hoodFromTable;
     }
 
     /** @param direction +1 left (CCW), -1 right */
@@ -829,7 +865,8 @@ public class Launcher implements Subsystem {
                     : "no hood angle reaches at this flywheel speed: holding the plan");
         }
         if (usingTable) {
-            telemetry.addData("Shot table", "%.0f in → %.0f ticks/s%s   [%s]", tableDistance, tableVelocity,
+            telemetry.addData("Shot table", "%.0f in → %.0f ticks/s%s%s   [%s]", tableDistance, tableVelocity,
+                    hoodFromTable ? String.format(", hood %.1f°", Math.toDegrees(hoodTarget)) : ", hood from the model",
                     ShotTable.covers(tableDistance) ? "" : " (out of range)", ShotTable.getSource());
         } else if (USE_SHOT_TABLE) {
             telemetry.addLine("Shot table empty: flywheel speed from the shot model");

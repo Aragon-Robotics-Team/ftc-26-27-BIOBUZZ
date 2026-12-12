@@ -23,9 +23,13 @@ import java.util.List;
 import java.util.Locale;
 
 /**
- * Flywheel speed by distance, measured on the real robot: each entry is a spot where standing shots went through
- * the middle of the opening at that flywheel speed. Speeds between entries are interpolated in a straight line.
- * Filled by the Shot Table Calibration OpMode.
+ * Flywheel speed and hood by distance, measured on the real robot: each entry is a spot where standing shots went
+ * through the middle of the opening at that flywheel speed and hood servo position. Values between entries are
+ * interpolated in a straight line. Filled by the Shot Table Calibration OpMode.
+ *
+ * <p>The hood is kept as the servo position, not an angle: HOOD_MIN/MAX_ANGLE are from the design, not measured, so a
+ * position stays right if they're changed. Entries saved before the hood was recorded have none (NaN). Once any entry
+ * has a hood, the lookups use only the entries that have one: a speed found at an unknown hood doesn't go with them.
  *
  * <p>Where the entries come from: /sdcard/FIRST/data/shot_table.csv on the robot (written by the calibration
  * OpMode, so it survives restarts and redeploys), or, if the robot has no such file, the repo's copy,
@@ -39,18 +43,20 @@ import java.util.Locale;
  * {@code Launcher.distanceTo} measures it. Static, so the calibration OpMode's changes reach the Launcher at once.
  */
 public final class ShotTable {
-    /** One measured spot. The pose, alliance and cell are kept for the record; only distance and velocity are used. */
+    /** One measured spot. The pose, alliance and cell are kept for the record; distance, velocity and hood are used. */
     public static class Entry {
         public final double distance; // in, turret pivot to the opening's center
         public final double velocity; // flywheel ticks/sec
+        public final double hood;     // hood servo position (0..1), NaN if not recorded
         public final double x, y, heading; // robot pose when saved (inches, radians)
         public final String alliance;
         public final String hive;
 
-        public Entry(double distance, double velocity, double x, double y, double heading, String alliance,
-                     String hive) {
+        public Entry(double distance, double velocity, double hood, double x, double y, double heading,
+                     String alliance, String hive) {
             this.distance = distance;
             this.velocity = velocity;
+            this.hood = hood;
             this.x = x;
             this.y = y;
             this.heading = heading;
@@ -58,8 +64,22 @@ public final class ShotTable {
             this.hive = hive;
         }
 
+        /** An entry with no hood recorded. */
+        public Entry(double distance, double velocity, double x, double y, double heading, String alliance,
+                     String hive) {
+            this(distance, velocity, Double.NaN, x, y, heading, alliance, hive);
+        }
+
         public Entry(double distance, double velocity) {
-            this(distance, velocity, Double.NaN, Double.NaN, Double.NaN, "", "");
+            this(distance, velocity, Double.NaN);
+        }
+
+        public Entry(double distance, double velocity, double hood) {
+            this(distance, velocity, hood, Double.NaN, Double.NaN, Double.NaN, "", "");
+        }
+
+        public boolean hasHood() {
+            return !Double.isNaN(hood);
         }
 
         public Pose pose() {
@@ -69,7 +89,8 @@ public final class ShotTable {
 
     /** The file's name, on the robot and in the repo's assets. */
     public static final String FILE_NAME = "shot_table.csv";
-    private static final String HEADER = "distance_in,velocity_ticks_per_s,x,y,heading_deg,alliance,hive";
+    // hood_position is last so older files (without it) still read
+    private static final String HEADER = "distance_in,velocity_ticks_per_s,x,y,heading_deg,alliance,hive,hood_position";
 
     private static List<Entry> entries = null; // sorted by distance; null until loaded
     private static String source = "";
@@ -96,49 +117,91 @@ public final class ShotTable {
         return velocityAt(entries(), distance);
     }
 
+    /** True if any entry has a hood position: then the lookups use only those (see the class comment). */
+    public static boolean hasHood() {
+        return hasHood(entries());
+    }
+
+    /** Hood servo position for this distance, interpolated like the speed and kept to 0..1. NaN if no entry has one. */
+    public static double hoodAt(double distance) {
+        return hoodAt(entries(), distance);
+    }
+
+    static boolean hasHood(List<Entry> table) {
+        for (Entry e : table) if (e.hasHood()) return true;
+        return false;
+    }
+
+    /** The entries the lookups use: those with a hood if any has one, else all of them. */
+    static List<Entry> used(List<Entry> table) {
+        if (!hasHood(table)) return table;
+        List<Entry> withHood = new ArrayList<>();
+        for (Entry e : table) if (e.hasHood()) withHood.add(e);
+        return withHood;
+    }
+
+    static double hoodAt(List<Entry> table, double distance) {
+        if (!hasHood(table)) return Double.NaN;
+        double hood = interpolate(curve(table), 3, distance);
+        return Math.max(0, Math.min(hood, 1));
+    }
+
     static boolean covers(List<Entry> table, double distance) {
+        table = used(table);
         if (table.isEmpty()) return false;
         return distance >= table.get(0).distance - SHOT_TABLE_EXTRAPOLATE
                 && distance <= table.get(table.size() - 1).distance + SHOT_TABLE_EXTRAPOLATE;
     }
 
     static double velocityAt(List<Entry> table, double distance) {
-        List<double[]> curve = curve(table);
+        double velocity = interpolate(curve(table), 1, distance);
+        if (Double.isNaN(velocity)) return Double.NaN;
+        return Math.max(0, Math.min(velocity, FLYWHEEL_MAX_VELOCITY));
+    }
+
+    /**
+     * Column `column` of the curve at this distance: a straight line between the points either side, the end
+     * segment's line past either end, one point's value everywhere. NaN with no points.
+     */
+    private static double interpolate(List<double[]> curve, int column, double distance) {
         int n = curve.size();
         if (n == 0) return Double.NaN;
-        if (n == 1) return Math.min(curve.get(0)[1], FLYWHEEL_MAX_VELOCITY);
+        if (n == 1) return curve.get(0)[column];
         // The segment that holds this distance, or the end segment past either end
         int i = 1;
         while (i < n - 1 && distance > curve.get(i)[0]) i++;
         double[] a = curve.get(i - 1), b = curve.get(i);
         double span = b[0] - a[0];
-        double velocity = span < 1e-6 ? (a[1] + b[1]) / 2 : a[1] + (distance - a[0]) / span * (b[1] - a[1]);
-        return Math.max(0, Math.min(velocity, FLYWHEEL_MAX_VELOCITY));
+        return span < 1e-6 ? (a[column] + b[column]) / 2
+                : a[column] + (distance - a[0]) / span * (b[column] - a[column]);
     }
 
     /**
-     * The points the lookup interpolates between, {distance, ticks/sec}, nearest first: entries within
-     * SHOT_TABLE_MERGE of the first in a run are averaged into one point. Several saves at about the same distance
-     * so average out each other's noise, instead of making the speed zig-zag between them.
+     * The points the lookup interpolates between, {distance, ticks/sec, saves, hood position (NaN if none)},
+     * nearest first: entries within SHOT_TABLE_MERGE of the first in a run are averaged into one point. Several saves
+     * at about the same distance so average out each other's noise, instead of making the speed zig-zag between them.
+     * Only the entries the lookups use (see the class comment).
      */
     public static List<double[]> getCurve() {
         return curve(entries());
     }
 
     static List<double[]> curve(List<Entry> table) {
+        table = used(table);
         List<double[]> points = new ArrayList<>();
         int i = 0;
         while (i < table.size()) {
             double start = table.get(i).distance;
-            double distanceSum = 0, velocitySum = 0;
+            double distanceSum = 0, velocitySum = 0, hoodSum = 0;
             int count = 0;
             while (i < table.size() && table.get(i).distance - start <= SHOT_TABLE_MERGE) {
                 distanceSum += table.get(i).distance;
                 velocitySum += table.get(i).velocity;
+                hoodSum += table.get(i).hood; // all NaN or none (used())
                 count++;
                 i++;
             }
-            points.add(new double[] {distanceSum / count, velocitySum / count, count});
+            points.add(new double[] {distanceSum / count, velocitySum / count, count, hoodSum / count});
         }
         return points;
     }
@@ -273,15 +336,17 @@ public final class ShotTable {
             double heading = parts.length > 4 ? Math.toRadians(parseOrNaN(parts[4])) : Double.NaN;
             String alliance = parts.length > 5 ? parts[5] : "";
             String hive = parts.length > 6 ? parts[6] : "";
-            return new Entry(distance, velocity, x, y, heading, alliance, hive);
+            double hood = parts.length > 7 ? parseOrNaN(parts[7]) : Double.NaN;
+            return new Entry(distance, velocity, hood, x, y, heading, alliance, hive);
         } catch (NumberFormatException e) {
             return null; // the header, or a hand-edit gone wrong
         }
     }
 
     static String format(Entry e) {
-        return String.format(Locale.US, "%.2f,%.1f,%.2f,%.2f,%.1f,%s,%s", e.distance, e.velocity, e.x, e.y,
-                Math.toDegrees(e.heading), e.alliance, e.hive);
+        return String.format(Locale.US, "%.2f,%.1f,%.2f,%.2f,%.1f,%s,%s,%s", e.distance, e.velocity, e.x, e.y,
+                Math.toDegrees(e.heading), e.alliance, e.hive,
+                e.hasHood() ? String.format(Locale.US, "%.4f", e.hood) : "");
     }
 
     private static double parseOrNaN(String s) {

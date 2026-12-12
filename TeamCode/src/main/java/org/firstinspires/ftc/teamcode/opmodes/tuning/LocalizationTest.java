@@ -9,7 +9,7 @@ import com.bylazar.telemetry.TelemetryManager;
 import com.pedropathing.drivetrain.DrivePowers;
 import com.pedropathing.math.Pose;
 import com.pedropathing.revhub.drivetrains.Mecanum;
-import com.pedropathing.revhub.localizers.PinpointLocalizer;
+import com.pedropathing.localization.Localizer;
 import com.qualcomm.robotcore.eventloop.opmode.OpMode;
 import com.qualcomm.robotcore.eventloop.opmode.TeleOp;
 
@@ -24,6 +24,8 @@ import java.util.ArrayDeque;
  *
  * The field shows the trail magnified ZOOM times around the field center, with rings at 1 in and 2 in of real drift.
  * The Graph shows x and y: a spin with wrong offsets makes them wave up and down once per turn.
+ * Also the check for the pod directions (see localizerConfig in pedro.Constants): push forward, x goes up; push left,
+ * y goes up.
  * Uses the localizer and drivetrain directly, so it runs before the Foresight Tuner.
  * Left stick drives, right stick x turns, cross clears the trail and puts the robot back at 0, 0.
  */
@@ -34,7 +36,7 @@ public class LocalizationTest extends OpMode {
     public static double TRAIL_STEP = 0.05;   // inches the robot has to move before the trail gets a new point
     public static int TRAIL_POINTS = 600;
 
-    private PinpointLocalizer localizer;
+    private Localizer localizer;
     private Mecanum drivetrain;
     private TelemetryManager panels;
     private FieldManager field;
