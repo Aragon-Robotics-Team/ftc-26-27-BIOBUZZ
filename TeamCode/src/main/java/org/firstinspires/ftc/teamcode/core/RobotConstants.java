@@ -105,9 +105,9 @@ public class RobotConstants {
         public static int POLL_RATE_HZ = 100;
         // Mount, landscape on the turret, 4.8 in ahead of its axis (CAD, Oct 26). Calibrate the tilt with the Hive Vision
         // Test OpMode
-        public static double LENS_HEIGHT = 12.2;           // inches from the tiles to the lens
+        public static double LENS_HEIGHT = 13;           // inches from the tiles to the lens
         public static double LENS_AHEAD = 4.8;             // inches from the turret axis to the lens, along the turret
-        public static double TILT = Math.toRadians(45);    // above horizontal
+        public static double TILT = Math.toRadians(40.3);    // above horizontal
         // Up-cell tags sit about 49.7 in above the tiles, down-cell tags about 35.5 in (at the 30° rest angle). Halfway,
         // about 42.5 in, barely moves with the rest angle, so keep the threshold near there. TODO: measure on the practice hive
         public static double HEIGHT_THRESHOLD = 42;        // inches
@@ -123,7 +123,7 @@ public class RobotConstants {
 
         // Aim from the up cell's tags (core.AimCorrection): where the Limelight sees them against where the pose puts
         // them moves the aim target by the difference. The pose itself isn't changed. Off: aim from the pose alone
-        public static boolean AIM_FROM_TAGS = true;
+        public static boolean AIM_FROM_TAGS = false;
         public static double AIM_SMOOTHING = 0.3;         // share of each new frame's offset taken (1: latest frame only)
         public static double MAX_AIM_CORRECTION = 12;     // inches: a frame saying the pose is further off is a misread
         public static double AIM_HEIGHT_TOLERANCE = 6;    // inches: an up-cell tag further off in height = hive tipped
