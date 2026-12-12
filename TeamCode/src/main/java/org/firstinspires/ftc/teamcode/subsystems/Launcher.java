@@ -714,6 +714,14 @@ public class Launcher implements Subsystem {
         return turretServoPosition;
     }
 
+    /**
+     * POSITION mode: the right servo's position last sent (0..1, the left one's plus TURRET_RIGHT_SERVO_TRIM), NaN
+     * before the first, while it's limp (TURRET_RIGHT_SERVO_ENABLED false) or in CR_PID mode.
+     */
+    public double getTurretRightServoPosition() {
+        return turretRightSent;
+    }
+
     /** POSITION mode: re-pick the encoder's wrap from the commanded angle (on by default; the tuner's calibration turns it off). */
     public void setTurretRewrapEnabled(boolean enabled) {
         turretRewrapEnabled = enabled;
