@@ -49,6 +49,7 @@ import org.firstinspires.ftc.teamcode.util.PanelsDisplay;
  *   R1              flywheel on          L1      flywheel off
  *   hold R2         open the gate and feed the shooter
  *   square          toggle matchloader up / down
+ *   circle          pulse: gate held open and intake out for Intake.PULSE_MS (0.1 s), then intake on and left on
  * Gamepad 2 (operator):
  *   square / circle during init: blue / red alliance (until pressed, the alliance Auto ran as)
  *   dpad left/right nudge turret         dpad up/down  nudge flywheel speed ±VELOCITY_NUDGE
@@ -196,6 +197,7 @@ public class TeleOp extends OpMode {
         if (gamepad1.crossWasPressed()) schedule(robot.intake.toggleOuttake());
 
         if (gamepad1.squareWasPressed()) schedule(robot.matchloader.toggle());
+        if (gamepad1.circleWasPressed()) schedule(robot.pulse());
 
         if (gamepad1.rightBumperWasPressed()) schedule(robot.enableFlywheel());
         if (gamepad1.leftBumperWasPressed()) schedule(robot.launcher.idle());
@@ -295,7 +297,8 @@ public class TeleOp extends OpMode {
         telemetry.addLine("Alliance " + Html.alliance(MatchState.alliance));
         telemetry.addLine("Hive " + bold(color(MatchState.hive.toString(), MatchState.hive == Hive.LEFT ? PINK : CYAN)) + " " + hiveVisionWord());
         telemetry.addLine("Intake " + intakeWord(robot.intake.getMode()) + (robot.intake.isUnjamming()
-                ? " " + bold(color("(unjam)", RED)) : robot.intake.isFeeding() ? " (feeding)" : ""));
+                ? " " + bold(color("(unjam)", RED)) : robot.intake.isPulsing() ? " " + bold(color("(pulse)", YELLOW))
+                : robot.intake.isFeeding() ? " (feeding)" : ""));
         telemetry.addLine("Gate " + (robot.gate.isOpen() ? bold(color("open", GREEN)) : bold(color("closed", GRAY))));
         telemetry.addLine("Matchloader " + (robot.matchloader.isDown() ? bold(color("down", GREEN)) : bold(color("up", GRAY))));
 

@@ -274,6 +274,7 @@ public class FourCycleGardenFlowersPark extends AutoRoutine {
 
                 // 5. Lower matchloader wedge, intake 4 pollen from rear flower, pull back and raise wedge
                 setStage("rear flower intake"),
+                robot.intake.intake(),
                 robot.matchloader.down(),
                 waitMs(MATCHLOADER_DROP_MS),
                 follow(follower, intoRearFlower()).raceWith(waitMs(FLOWER_PUSH_TIMEOUT_MS)),
@@ -293,6 +294,7 @@ public class FourCycleGardenFlowersPark extends AutoRoutine {
                 follow(follower, rearFlowerToCorridor()),
                 follow(follower, corridorToLeftFlower()),
                 setStage("left flower intake"),
+                robot.intake.intake(),
                 robot.matchloader.down(),
                 waitMs(MATCHLOADER_DROP_MS),
                 follow(follower, intoLeftFlower()).raceWith(waitMs(FLOWER_PUSH_TIMEOUT_MS)),

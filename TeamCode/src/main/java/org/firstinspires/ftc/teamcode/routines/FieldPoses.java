@@ -66,15 +66,15 @@ public class FieldPoses {
     public final Pose redLeftFlowerOut;
     /** Backed off the alliance wall. */
     public final Pose redLeftFlowerBackout;
-    /** Approach far flower. */
+    /**
+     * Approach far flower, facing the rear wall. The far-flower routines start from here and come back here before
+     * parking (Dec 11: replaced the old adjust and backout spots).
+     */
     public final Pose redFarFlowerApproach;
-    public final Pose redFarFlowerAdjust;
     /** Go in to far flower by red alliance side. */
     public final Pose redFarFlowerIn;
     /** Back out slightly of far flower by red alliance side. */
     public final Pose redFarFlowerOut;
-    /** Backed off the far wall. */
-    public final Pose redFarFlowerBackout;
 
     /** Where to shoot into a cell from (rightLaunch / leftLaunch). */
     public Pose launch(Hive cell) {
@@ -108,9 +108,8 @@ public class FieldPoses {
         redLeftFlowerIn = poseFactory.of(8.0, 70.4, 180);
         redLeftFlowerOut = poseFactory.of(12.0, 70.4, 180);
         redLeftFlowerBackout = poseFactory.of(20.3, 60.8, 180);
-        redFarFlowerApproach = poseFactory.of(48,110,90);
-        redFarFlowerAdjust = poseFactory.of(62,115,90);
-        redFarFlowerIn = poseFactory.of(58, 135, 90);
-        redFarFlowerOut = poseFactory.of(62.1, 135, 90);
-        redFarFlowerBackout = poseFactory.of(66.1, 121.8, 90);    }
+        redFarFlowerApproach = poseFactory.of(46.5,118.3,90);
+        redFarFlowerIn = poseFactory.of(46.9, 132.6, 90);
+        redFarFlowerOut = poseFactory.of(66.7, 128.6, 90);
+    }
 }

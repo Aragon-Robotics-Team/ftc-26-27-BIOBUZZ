@@ -37,9 +37,11 @@ public class FourCycleGardenFlowersParkTest {
         assertTurretInRange("start -> RIGHT",
                 new Pose(FourCycleGardenFlowersPark.startX(), FourCycleGardenFlowersPark.startY(), Math.toRadians(180)),
                 RED_HIVE_RIGHT_CELL, 10);
+        // Only 3°: it needs -166.5°, and the right soft limit came in to -170° (Dec 11) to keep the turret Axons off
+        // their hard stop. The team chose that over re-pathing this shot; turn the robot here if it needs more room
         assertTurretInRange("rearFlowerShoot -> LEFT",
                 new Pose(FourCycleGardenFlowersPark.REAR_FLOWER_X, FourCycleGardenFlowersPark.rearFlowerShootY(), Math.toRadians(90)),
-                RED_HIVE_LEFT_CELL, 10);
+                RED_HIVE_LEFT_CELL, 3);
         assertTurretInRange("audienceLaunch -> RIGHT",
                 new Pose(FourCycleGardenFlowersPark.AUDIENCE_LAUNCH_X, FourCycleGardenFlowersPark.AUDIENCE_LAUNCH_Y, Math.toRadians(90)),
                 RED_HIVE_RIGHT_CELL, 10);

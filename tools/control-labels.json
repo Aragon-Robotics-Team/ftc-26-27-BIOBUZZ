@@ -19,6 +19,7 @@
     "gamepad1.triangle": "Toggle intake",
     "gamepad1.cross": "Toggle outtake",
     "gamepad1.square": "Toggle matchloader up / down",
+    "gamepad1.circle": "Pulse: gate open + intake out 0.1 s, then intake on (stays on)",
 
     "gamepad2.dpad_left": "Nudge turret left",
     "gamepad2.dpad_right": "Nudge turret right",

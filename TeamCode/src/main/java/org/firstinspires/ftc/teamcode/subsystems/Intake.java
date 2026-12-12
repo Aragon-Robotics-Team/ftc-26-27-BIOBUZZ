@@ -31,6 +31,7 @@ public class Intake implements Subsystem {
     private Mode mode = Mode.OFF;
     private boolean feeding = false;
     private boolean unjamming = false;
+    private boolean pulsing = false;
 
     public Intake(HardwareMap hardwareMap) {
         motor = hardwareMap.get(DcMotorEx.class, MOTOR_NAME);
@@ -90,16 +91,36 @@ public class Intake implements Subsystem {
         return instant(() -> apply(mode)).requiring(motor);
     }
 
+    /**
+     * For Robot.pulse(): on, run outward at OUTTAKE_POWER over feeding and the mode (unjam still wins). Not a
+     * command: the pulse command calls it at its start.
+     */
+    public void startPulse() {
+        pulsing = true;
+        sendPower();
+    }
+
+    /**
+     * End of Robot.pulse(): stop running outward and switch the mode to INTAKE, so it stays on. Feeding isn't
+     * touched: while the driver still shoots it keeps feeding, and the intake carries on after they let go.
+     */
+    public void finishPulse() {
+        pulsing = false;
+        mode = Mode.INTAKE;
+        sendPower();
+    }
+
     private void apply(Mode mode) {
         this.mode = mode;
         feeding = false;
         sendPower();
     }
 
-    /** Unjam first, then feeding, then the driver's mode. */
+    /** Unjam first, then a pulse, then feeding, then the driver's mode. */
     private void sendPower() {
         double power;
         if (unjamming) power = UNJAM_POWER;
+        else if (pulsing) power = OUTTAKE_POWER;
         else if (feeding) power = FEED_POWER;
         else power = mode == Mode.INTAKE ? INTAKE_POWER : mode == Mode.OUTTAKE ? OUTTAKE_POWER : 0;
         motor.setPower(power);
@@ -117,9 +138,14 @@ public class Intake implements Subsystem {
         return unjamming;
     }
 
+    public boolean isPulsing() {
+        return pulsing;
+    }
+
     @Override
     public void stop() {
         unjamming = false;
+        pulsing = false;
         apply(Mode.OFF);
     }
 

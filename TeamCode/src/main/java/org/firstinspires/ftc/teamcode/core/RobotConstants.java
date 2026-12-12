@@ -55,6 +55,9 @@ public class RobotConstants {
         // While the operator holds unjam (gamepad 2 cross in TeleOp): pushes balls back out the front. Takes priority
         // over the driver's mode and over feeding
         public static double UNJAM_POWER = -1.0;
+        // Pulse (TeleOp gamepad 1 circle): gate held open and the intake at OUTTAKE_POWER for this long, then the
+        // intake goes to intake mode and stays on. A quick back-and-forth to shake a stuck ball loose while shooting
+        public static double PULSE_MS = 100; // was 200 (Dec 11): too long
         public static double FLOWER_INTAKE_MS = 300; // how long Auto waits at a flower with the intake on TODO tune
         public static int CAPACITY = 4;              // balls the robot holds
     }
@@ -405,9 +408,15 @@ public class RobotConstants {
         // The encoder's reading (degrees, 0-360) with the turret facing straight forward. Face it forward and read
         // "Encoder raw (deg)" in the Turret Tuner. TODO: set on the robot
         public static double TURRET_ENCODER_ZERO = 1.5272727;
-        // Soft limits, 3° inside the hard stops (Dec 7): from straight forward (the Limelight facing the intake's front
-        // bar) the turret can turn 180° right (clockwise, negative) and 135° left (counter-clockwise, positive).
-        // Targets between them, behind the robot on the left, park on the nearer limit (TurretLimits)
+        // Soft limits: from straight forward (the Limelight facing the intake's front bar) the turret can turn this far
+        // right (clockwise, negative) and left (counter-clockwise, positive). Targets between them, behind the robot,
+        // park on the nearer limit (TurretLimits). Hard stops are at -180° / +135°.
+        // Dec 11: pulled in from -180° / +135° (no margin): 10° inside the right stop, 15° inside the left. Right is only
+        // 10° so Four Cycle Garden Flowers Park's rear-flower shot (-166.5° to the LEFT cell) stays reachable (the team
+        // chose this over re-pathing that Auto). In POSITION mode the servo mapping
+        // (TURRET_SERVO_ZERO_POSITION / DEG_PER_UNIT) is a few degrees off at the ends of travel, so commanding the stop
+        // drove the turret into it: the Axon stalls, stops responding and overheats its wire. Don't move these back
+        // toward the stops without checking the encoder reading at the limit (Turret Tuner) stays clear of them.
         public static double TURRET_MIN_ANGLE = Math.toRadians(-180); // right; hard stop -180°
         public static double TURRET_MAX_ANGLE = Math.toRadians(135);  // left; hard stop +135°
         // Turret pivot relative to the robot center (inches, +x forward, +y left): the ring gear's axis (CAD, Oct 26;

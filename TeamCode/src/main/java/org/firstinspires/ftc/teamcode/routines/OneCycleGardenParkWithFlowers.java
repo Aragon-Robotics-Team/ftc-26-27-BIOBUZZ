@@ -14,17 +14,13 @@ import org.firstinspires.ftc.teamcode.core.Alliance;
 import org.firstinspires.ftc.teamcode.core.Robot;
 
 /**
- * 1 Cycle + Garden + Flowers + Park: {@link OneCycleGardenPark}, then instead of parking straight away, knock the
- * pollen out of the left (alliance-wall) flower and the far (rear-wall) flower by sliding in and out against each,
- * then park on the top side of the loading zone with the intake still running.
+ * 1 Cycle + Garden + Flowers + Park: shoot the preloads, collect the garden pollen, intake the left (alliance-wall)
+ * flower's pollen by sliding in and out against it, then drive to the opposite side and shoot all of it from the
+ * flower-side launch spot (flowerLaunchHeading, as in {@link TwoCycleGardenParkKnockout}). Then intake the far
+ * (rear-wall) flower's pollen the same way and park on the top side of the loading zone with it on board and the
+ * intake still running.
  */
 public class OneCycleGardenParkWithFlowers extends AutoRoutine {
-    /**
-     * Partway to the far flower, so the drive there stays clear of the end of our hive's foot (a straight line from
-     * redLeftFlowerBackout to the far flower would brush it). Only this routine uses it, so it lives here; it's the
-     * old rear-flower approach spot (Nov 10), already facing the rear wall.
-     */
-
     public OneCycleGardenParkWithFlowers(Robot robot, Alliance alliance) {
         super(robot, alliance);
     }
@@ -80,13 +76,18 @@ public class OneCycleGardenParkWithFlowers extends AutoRoutine {
         return line(poses.redLeftFlowerIn, poses.redLeftFlowerBackout).linear(poses.redLeftFlowerIn, poses.redLeftFlowerBackout);
     }
 
-    // Far flower: around the hive's foot to the adjust spot, Out, In, Out, In, then back off the wall
+    // Far flower: to the approach spot, Out, In, Out, In, then back to the approach spot
     private Path farFlowerApproach() {
         return line(poses.redLeftFlowerBackout, poses.redFarFlowerApproach).linear(poses.redLeftFlowerBackout, poses.redFarFlowerApproach);
     }
 
-    private Path farFlowerAdjust() {
-        return line(poses.redFarFlowerApproach, poses.redFarFlowerAdjust).linear(poses.redFarFlowerApproach, poses.redFarFlowerAdjust);
+    // Opposite-side shot: from the approach spot to the flower-side launch spot, and back
+    private Path approachToLaunch() {
+        return line(poses.redFarFlowerApproach, poses.flowerLaunchHeading).linear(poses.redFarFlowerApproach, poses.flowerLaunchHeading);
+    }
+
+    private Path launchToApproach() {
+        return line(poses.flowerLaunchHeading, poses.redFarFlowerApproach).linear(poses.flowerLaunchHeading, poses.redFarFlowerApproach);
     }
 
     private Path toFarFlower() {
@@ -101,12 +102,12 @@ public class OneCycleGardenParkWithFlowers extends AutoRoutine {
         return line(poses.redFarFlowerIn, poses.redFarFlowerOut).linear(poses.redFarFlowerIn, poses.redFarFlowerOut);
     }
 
-    private Path farFlowerBackout() {
-        return line(poses.redFarFlowerIn, poses.redFarFlowerBackout).linear(poses.redFarFlowerIn, poses.redFarFlowerBackout);
+    private Path farFlowerReturn() {
+        return line(poses.redFarFlowerIn, poses.redFarFlowerApproach).linear(poses.redFarFlowerIn, poses.redFarFlowerApproach);
     }
 
     private Path park() {
-        return line(poses.redFarFlowerBackout, poses.topPark).linear(poses.redFarFlowerBackout, poses.topPark);
+        return line(poses.redFarFlowerApproach, poses.topPark).linear(poses.redFarFlowerApproach, poses.topPark);
     }
 
     @Override
@@ -129,7 +130,8 @@ public class OneCycleGardenParkWithFlowers extends AutoRoutine {
                 waitMs(1000),
                 follow(follower, adjustBeforePark()),
 
-                // Left flower: slide in and out against it to knock its pollen out (intake still on)
+                // Left flower: slide in and out against it, intaking its pollen
+                robot.intake.intake(),
                 follow(follower, approachLeftFlower()),
                 follow(follower, toLeftFlower()),
                 follow(follower, leftFlowerIn()).raceWith(waitMs(1000)),
@@ -139,16 +141,25 @@ public class OneCycleGardenParkWithFlowers extends AutoRoutine {
                 waitMs(500),
                 follow(follower, leftFlowerBackout()),
 
-                // Far flower: arrive at the Out spot, slide In / Out / In, then back off the wall
+                // Opposite side: around the hive's foot (via the far flower's approach spot) to the flower-side launch
+                // spot, and shoot the garden + left flower pollen
                 follow(follower, farFlowerApproach()),
-                follow(follower, farFlowerAdjust()),
+                follow(follower, approachToLaunch()),
+                robot.shoot(),
+                // Second tip (as in Two Cycle Garden Park Knockout)
+                robot.flipHive(),
+
+                // Far flower: back to the approach spot, Out, slide In / Out / In (intaking), then back to the approach
+                // spot. Its pollen is carried into the park
+                robot.intake.intake(),
+                follow(follower, launchToApproach()),
                 follow(follower, toFarFlower()),
                 follow(follower, farFlowerIn()).raceWith(waitMs(1000)),
                 waitMs(500),
                 follow(follower, farFlowerOut()),
                 follow(follower, farFlowerIn()).raceWith(waitMs(1000)),
                 waitMs(500),
-                follow(follower, farFlowerBackout())
+                follow(follower, farFlowerReturn())
         );
 
         return sequential(

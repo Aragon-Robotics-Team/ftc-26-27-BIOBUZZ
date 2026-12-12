@@ -10,6 +10,7 @@ import static com.pedropathing.ivy.groups.Groups.parallel;
 import static com.pedropathing.ivy.groups.Groups.sequential;
 // import static com.pedropathing.ivy.pedro.PedroCommands.follow;
 import static org.firstinspires.ftc.teamcode.core.RobotConstants.Gate.AUTO_SHOOT_MS;
+import static org.firstinspires.ftc.teamcode.core.RobotConstants.Intake.PULSE_MS;
 
 // import com.pedropathing.follower.Follower;
 // import com.pedropathing.ivy.CommandBuilder;
@@ -19,6 +20,7 @@ import com.pedropathing.math.Pose;
 import com.pedropathing.math.Velocity;
 import com.qualcomm.hardware.lynx.LynxModule;
 import com.qualcomm.robotcore.hardware.HardwareMap;
+import com.qualcomm.robotcore.util.ElapsedTime;
 
 import org.firstinspires.ftc.robotcore.external.Telemetry;
 // import org.firstinspires.ftc.teamcode.subsystems.BallVision;
@@ -58,6 +60,7 @@ public class Robot {
     public boolean velocityCompensation = true;
 
     private final List<LynxModule> hubs;
+    private final Object pulseLock = new Object(); // a new pulse interrupts one still running
     private final Subsystem[] subsystems;
 
     public Robot(HardwareMap hardwareMap) {
@@ -162,6 +165,28 @@ public class Robot {
 
     public Command stopUnjam() {
         return parallel(launcher.unjam(false), gate.unjam(false), intake.unjam(false));
+    }
+
+    /**
+     * Pulse: the gate held open and the intake outward for PULSE_MS, then the intake in intake mode, left on. For
+     * shaking a stuck ball loose while shooting. Requires neither the intake nor the gate, so the driver's own
+     * commands (letting go of the trigger, toggles) don't cut it short; it always ends by putting both back, even
+     * when interrupted.
+     */
+    public Command pulse() {
+        ElapsedTime timer = new ElapsedTime();
+        return Command.build()
+                .setStart(() -> {
+                    timer.reset();
+                    gate.setPulsing(true);
+                    intake.startPulse();
+                })
+                .setDone(() -> timer.milliseconds() >= PULSE_MS)
+                .setEnd(end -> {
+                    gate.setPulsing(false);
+                    intake.finishPulse();
+                })
+                .requiring(pulseLock);
     }
 
     /**

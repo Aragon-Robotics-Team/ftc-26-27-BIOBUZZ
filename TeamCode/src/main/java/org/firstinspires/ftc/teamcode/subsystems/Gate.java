@@ -19,6 +19,7 @@ public class Gate implements Subsystem {
     private final Servo servo;
     private boolean open = false;
     private boolean unjamming = false;
+    private boolean pulsing = false; // Robot.pulse() holds it open
 
     public Gate(HardwareMap hardwareMap) {
         servo = hardwareMap.get(Servo.class, SERVO_NAME);
@@ -42,6 +43,12 @@ public class Gate implements Subsystem {
         }).requiring(servo);
     }
 
+    /** For Robot.pulse(): hold the gate open while on, whatever open() / close() say. Not a command. */
+    public void setPulsing(boolean on) {
+        pulsing = on;
+        send();
+    }
+
     private Command set(boolean open) {
         return instant(() -> {
             this.open = open;
@@ -53,14 +60,14 @@ public class Gate implements Subsystem {
         servo.setPosition(isOpen() ? OPEN_POSITION : CLOSED_POSITION);
     }
 
-    /** Open now: by open(), or held open by unjam. */
+    /** Open now: by open(), or held open by unjam or a pulse. */
     public boolean isOpen() {
-        return open || unjamming;
+        return open || unjamming || pulsing;
     }
 
     @Override
     public void start() {
-        open = unjamming = false;
+        open = unjamming = pulsing = false;
         servo.setPosition(CLOSED_POSITION);
     }
 
