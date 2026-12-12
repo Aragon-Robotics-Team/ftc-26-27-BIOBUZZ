@@ -72,13 +72,13 @@ public class FourCycleGardenFlowersPark extends AutoRoutine {
     static double parkX() { return WALL + ROBOT_LENGTH / 2 + 1.5; }
 
     private static final double PARK_CUTOFF_S = 26.5;
-    private static final long GARDEN_PUSH1_TIMEOUT_MS = 1200;
-    private static final long GARDEN_DWELL1_MS = 350;
-    private static final long GARDEN_PUSH2_TIMEOUT_MS = 1000;
-    private static final long GARDEN_DWELL2_MS = 250;
-    private static final long MATCHLOADER_DROP_MS = 200;
-    private static final long FLOWER_PUSH_TIMEOUT_MS = 900;
-    private static final long FLOWER_DWELL_MS = 500;
+    static final long GARDEN_PUSH1_TIMEOUT_MS = 1200;
+    static final long GARDEN_DWELL1_MS = 350;
+    static final long GARDEN_PUSH2_TIMEOUT_MS = 1000;
+    static final long GARDEN_DWELL2_MS = 250;
+    static final long MATCHLOADER_DROP_MS = 200;
+    static final long FLOWER_PUSH_TIMEOUT_MS = 900;
+    static final long FLOWER_DWELL_MS = 500;
     // Tip #2 check after the second rear-flower volley: if Limelight saw LEFT tags freshly before shooting, wait up to
     // TIP_CHECK_MS for HiveVision to flip or LEFT tags to disappear for TAGS_GONE_S (tags swing away on a tip).
     private static final long TIP_CHECK_MS = 700;
@@ -181,40 +181,40 @@ public class FourCycleGardenFlowersPark extends AutoRoutine {
 
     // ---- Path methods ----
 
-    private Path startToGarden() {
+    Path startToGarden() {
         // Curved pull-off so the robot clears the audience wall before its corners swing during the 90° turn
         return curve(startSideways, wallPullOffControl, gardenApproach).linear(startSideways, gardenApproach);
     }
 
-    private Path gardenPushIn() {
+    Path gardenPushIn() {
         return line(gardenApproach, gardenIntake).linear(gardenApproach, gardenIntake);
     }
 
-    private Path gardenBackOut() {
+    Path gardenBackOut() {
         return line(gardenIntake, gardenIntakeBack).linear(gardenIntake, gardenIntakeBack);
     }
 
-    private Path gardenPushIn2() {
+    Path gardenPushIn2() {
         return line(gardenIntakeBack, gardenIntake).linear(gardenIntakeBack, gardenIntake);
     }
 
-    private Path gardenToCorridorLow() {
+    Path gardenToCorridorLow() {
         return line(gardenIntakeBack, corridorLow).linear(gardenIntakeBack, corridorLow);
     }
 
-    private Path corridorUp() {
+    Path corridorUp() {
         return line(corridorLow, corridorHigh).linear(corridorLow, corridorHigh);
     }
 
-    private Path corridorToRearFlower() {
+    Path corridorToRearFlower() {
         return line(corridorHigh, rearFlowerShoot).linear(corridorHigh, rearFlowerShoot);
     }
 
-    private Path intoRearFlower() {
+    Path intoRearFlower() {
         return line(rearFlowerShoot, rearFlowerIn).linear(rearFlowerShoot, rearFlowerIn);
     }
 
-    private Path outOfRearFlower() {
+    Path outOfRearFlower() {
         return line(rearFlowerIn, rearFlowerShoot).linear(rearFlowerIn, rearFlowerShoot);
     }
 
@@ -376,7 +376,7 @@ public class FourCycleGardenFlowersPark extends AutoRoutine {
      * Routes safely around the hive foot bar and flowers from wherever the robot ended up into the nearer end of the
      * Loading Zone (bottom/audience end when coming from the audience side, top/rear end when coming from the rear).
      */
-    private Command parkFromCurrentPose() {
+    Command parkFromCurrentPose() {
         Pose current = follower.pose();
         // Alliance.apply is its own inverse (180° rotation for Blue, identity for Red), giving Red-side coordinates
         Pose red = alliance.apply(current);
@@ -405,11 +405,11 @@ public class FourCycleGardenFlowersPark extends AutoRoutine {
         return sequential(legs.toArray(new Command[0]));
     }
 
-    private boolean timeToPark() {
+    boolean timeToPark() {
         return clock.seconds() >= PARK_CUTOFF_S;
     }
 
-    private Command setStage(String name) {
+    Command setStage(String name) {
         return instant(() -> stage = name);
     }
 
