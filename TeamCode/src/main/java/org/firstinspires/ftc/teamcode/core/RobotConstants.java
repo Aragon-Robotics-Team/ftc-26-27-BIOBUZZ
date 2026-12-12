@@ -123,6 +123,10 @@ public class RobotConstants {
         public static int FRAMES_TO_SWITCH = 3;            // new frames in a row showing the other state
         public static long MAX_STALENESS_MS = 100;         // ignore results older than this
         public static int TURRET_HISTORY = 32;             // loops of turret angle kept, to know where it was for a frame
+        // Dec 12: Auto reads the hive too (it used to only assume each volley tipped it, except Four / Three Cycle):
+        // the camera corrects MatchState.hive, so the turret and the routines' choices go to the cell that's really up.
+        // Auto's own flips (flipHive / setHive) get the manual holdoff below. False: Auto only assumes, as before
+        public static boolean AUTO_HIVE_DETECTION = true;
         // After the operator sets the hive by hand, the camera needs this long of steady disagreement to overrule it
         public static double MANUAL_HOLDOFF_S = 2;
         public static double MANUAL_DISAGREE_S = 1;

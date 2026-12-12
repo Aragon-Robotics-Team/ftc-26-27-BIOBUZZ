@@ -35,6 +35,8 @@ import org.firstinspires.ftc.teamcode.util.MatchLog;
 import org.psilynx.psikit.core.Logger;
 
 // import java.util.ArrayList;
+import org.firstinspires.ftc.teamcode.vision.HiveReader;
+
 import java.util.List;
 
 /**
@@ -117,9 +119,16 @@ public class Robot {
         }), led.flash());
     }
 
-    /** After a tip, the other cell is up. */
+    /**
+     * After a tip, the other cell is up. Like setHive, hive vision holds off a moment before overruling it: right after
+     * a volley the camera still sees the hive as it was, mid-tip.
+     */
     public Command flipHive() {
-        return parallel(instant(() -> MatchState.hive = MatchState.hive.flipped()), led.flash());
+        return parallel(instant(() -> {
+            MatchState.hive = MatchState.hive.flipped();
+            hiveVision.manualSet();
+            drivebase.getLocalizer().setHive(MatchState.alliance, MatchState.hive);
+        }), led.flash());
     }
 
     /** Keep the turret on the hive's up cell, leading it while the robot moves. Runs until interrupted. */
@@ -373,6 +382,13 @@ public class Robot {
         Logger.recordOutput("Matchloader/down", matchloader.isDown());
         Logger.recordOutput("Vision/available", hiveVision.isAvailable());
         Logger.recordOutput("Vision/locked", hiveVision.isLocked());
+        // Hive detection: what the camera reads, and how long since it saw each of our cells' tags
+        Logger.recordOutput("Vision/status", hiveVision.status());
+        HiveReader.Frame frame = hiveVision.getLastFrame();
+        Logger.recordOutput("Vision/cameraSays", frame == null || frame.readings.isEmpty() ? "-"
+                : frame.conflict ? "conflict" : String.valueOf(frame.up));
+        Logger.recordOutput("Vision/leftTagsAgoS", Math.min(hiveVision.secondsSinceSeen(Hive.LEFT), 999));
+        Logger.recordOutput("Vision/rightTagsAgoS", Math.min(hiveVision.secondsSinceSeen(Hive.RIGHT), 999));
         // ARDUCAM DISABLED: ball vision logging
 //         Logger.recordOutput("BallVision/balls", ballVision.getBalls().size());
 //         // What the chase works from: the pipeline's time per frame, and how old the newest frame is (both ms)

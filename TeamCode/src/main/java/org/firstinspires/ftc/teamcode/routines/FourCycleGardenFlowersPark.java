@@ -14,12 +14,10 @@ import com.pedropathing.math.Pose;
 import com.pedropathing.paths.Path;
 import com.qualcomm.robotcore.util.ElapsedTime;
 
-import org.firstinspires.ftc.teamcode.core.AimCorrection;
 import org.firstinspires.ftc.teamcode.core.Alliance;
 import org.firstinspires.ftc.teamcode.core.Hive;
 import org.firstinspires.ftc.teamcode.core.MatchState;
 import org.firstinspires.ftc.teamcode.core.Robot;
-import org.firstinspires.ftc.teamcode.core.RobotConstants;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -98,7 +96,6 @@ public class FourCycleGardenFlowersPark extends AutoRoutine {
 
     @Override
     public void setUp() {
-        robot.hiveVision.setEnabled(true);
         clock.reset();
     }
 
@@ -275,11 +272,11 @@ public class FourCycleGardenFlowersPark extends AutoRoutine {
         return MatchState.hive == Hive.RIGHT || !leftTagsFresh(TAGS_GONE_S);
     }
 
+    // Dec 12: was the aim correction's last update, which only runs with Vision.AIM_FROM_TAGS (off), so it never saw
+    // tags and the tip check always assumed Tip #2. Now HiveVision's own frames
     private boolean leftTagsFresh(double maxAgeS) {
-        if (!RobotConstants.Vision.AIM_FROM_TAGS || !robot.hiveVision.isAvailable()) return false;
-        AimCorrection aim = robot.hiveVision.getAimCorrection();
-        double updated = aim.updated(Hive.LEFT);
-        return !Double.isNaN(updated) && (nowS() - updated) < maxAgeS;
+        if (!robot.hiveVision.isAvailable()) return false;
+        return robot.hiveVision.secondsSinceSeen(Hive.LEFT) < maxAgeS;
     }
 
     private Command shootLeftFlowerIntoUpCell() {
@@ -340,7 +337,4 @@ public class FourCycleGardenFlowersPark extends AutoRoutine {
         return instant(() -> stage = name);
     }
 
-    private static double nowS() {
-        return System.nanoTime() / 1e9;
-    }
 }

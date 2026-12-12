@@ -95,6 +95,8 @@ public class Auto extends OpMode {
         // Alliance and routine are picked in init_loop, so the routine is built here instead of init()
         AutoRoutine routine = selected.create(robot, MatchState.alliance);
         follower.setPose(routine.startPose());
+        // Read the hive from its tags in every auto (must be set before robot.start(), which starts the camera)
+        robot.hiveVision.setEnabled(RobotConstants.Vision.AUTO_HIVE_DETECTION);
         routine.setUp();
 
         robot.start();

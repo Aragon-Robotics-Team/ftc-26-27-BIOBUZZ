@@ -89,8 +89,8 @@ public class FieldPoses {
         farStart = poseFactory.of(12.5, 139.7, -90);
         startLaunch = poseFactory.of(59.808, 15.1732, 90);
         gardenBorder = poseFactory.of(9.577, 28.2910, -90);
-        gardenIntake = poseFactory.of(9.561, 13.2993, -90);
-        gardenIntakeBack = poseFactory.of(9.561, 25.2993, -90);
+        gardenIntake = poseFactory.of(9.561, 8.2993, -90);
+        gardenIntakeBack = poseFactory.of(9.561, 15.2993, -90);
         adjustToPark = poseFactory.of(38.561, 24.2993, -90);
         bottomPark = poseFactory.of(10.5389, 96.1701, 0);
         topPark = poseFactory.of(11.4049, 124.6458, 0);

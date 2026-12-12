@@ -7,6 +7,7 @@
             <Servo name="gate" port="0" />
             <ContinuousRotationServo name="turretLeft" port="1" />
             <Servo name="hood" port="2" />
+            <Servo name="led" port="3" />
             <Servo name="matchloaderLeft" port="4" />
             <ContinuousRotationServo name="turretRight" port="5" />
             <AnalogInput name="turretEncoder" port="0" />
