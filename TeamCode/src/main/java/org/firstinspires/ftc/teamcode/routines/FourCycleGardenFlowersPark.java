@@ -101,7 +101,7 @@ public class FourCycleGardenFlowersPark extends AutoRoutine {
 
     @Override
     public String status() {
-        return stage;
+        return hiveCheck() == null ? stage : stage + "  (" + hiveCheck() + ")";
     }
 
     // ---- Path methods ----
@@ -197,7 +197,8 @@ public class FourCycleGardenFlowersPark extends AutoRoutine {
 
                 // 4. Shoot the garden pollen into LEFT (still up assuming idle partner)
                 setStage("shoot garden -> LEFT"),
-                robot.shoot(),
+                // Into LEFT if the preloads tipped the hive, else across to RIGHT (which then tips it: LEFT up) and back
+                shootUpCellFromFlowerSide(robot.setHive(Hive.LEFT)),
 
                 // 5. Through the rear flower's approach to its Out spot, lower the wedge, push in and hold to intake its pollen, back out, raise it
                 setStage("rear flower intake"),

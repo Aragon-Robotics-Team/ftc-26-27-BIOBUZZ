@@ -117,7 +117,8 @@ public class OneCycleGardenParkWithFlowers extends AutoRoutine {
                 follow(follower, leftFlowerToFarSide()),
                 follow(follower, farSideToFarFlower()),
                 follow(follower, farFlowerToLaunch()),
-                robot.shoot(),
+                // Into LEFT if the preloads tipped the hive, else across to RIGHT and back
+                shootUpCellFromFlowerSide(),
                 // Second tip (as in Two Cycle Garden Park Knockout)
                 robot.flipHive(),
 

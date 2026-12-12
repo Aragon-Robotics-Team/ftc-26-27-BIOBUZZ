@@ -88,7 +88,8 @@ public class TwoCycleGardenPark extends AutoRoutine {
                 // Up the middle to the other side and shoot the garden pollen
                 follow(follower, centerLineToFlowerLaunch()),
                 follow(follower, adjustFarLaunch()),
-                robot.shoot(),
+                // Into LEFT if the preloads tipped the hive, else across to RIGHT and back
+                shootUpCellFromFlowerSide(),
                 // Second tip
                 robot.flipHive()
         );

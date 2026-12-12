@@ -65,7 +65,8 @@ public class ThreeCycleGardenFlowerPark extends FourCycleGardenFlowersPark {
 
                 // 4. Cycle 2: garden pollen into LEFT
                 setStage("shoot garden -> LEFT"),
-                robot.shoot(),
+                // Into LEFT if the preloads tipped the hive, else across to RIGHT (which then tips it: LEFT up) and back
+                shootUpCellFromFlowerSide(robot.setHive(Hive.LEFT)),
 
                 // 5. Rear flower: through its approach to its Out spot, matchloader down, push in and hold, back out, matchloader up
                 setStage("rear flower intake"),

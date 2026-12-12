@@ -71,6 +71,10 @@ public class RobotConstants {
         public static double CLOSED_POSITION = 0.07;
         public static double OPEN_POSITION = 0.4;
         public static double AUTO_SHOOT_MS = 2000; // how long Auto holds the gate open to empty the robot
+        // Dec 12: one pulse per Auto shot wasn't enough to shake the balls loose: this many, the first as the gate
+        // opens and each next one AUTO_PULSE_GAP_MS after the one before, all inside AUTO_SHOOT_MS
+        public static int AUTO_PULSES = 2;
+        public static double AUTO_PULSE_GAP_MS = 400;
     }
 
     /**
@@ -127,6 +131,13 @@ public class RobotConstants {
         // the camera corrects MatchState.hive, so the turret and the routines' choices go to the cell that's really up.
         // Auto's own flips (flipHive / setHive) get the manual holdoff below. False: Auto only assumes, as before
         public static boolean AUTO_HIVE_DETECTION = true;
+        // Dec 12: at the flower-side launch spot (AutoRoutine.shootUpCellFromFlowerSide) Auto looks this long for the
+        // LEFT cell's tags. A down cell's tags face away, so none in that time (when the camera has seen tags this
+        // match) = the volley before didn't tip it, RIGHT is still up: it crosses to rightLaunch, shoots there, and
+        // comes back, unless that's later than AUTO_CROSS_BACK_LATEST_S into Auto, when it parks at bottomPark instead
+        public static double AUTO_HIVE_LOOK_MS = 1000;
+        public static double AUTO_HIVE_FRESH_S = 0.5;      // tags seen this recently count as in view now
+        public static double AUTO_CROSS_BACK_LATEST_S = 20;
         // After the operator sets the hive by hand, the camera needs this long of steady disagreement to overrule it
         public static double MANUAL_HOLDOFF_S = 2;
         public static double MANUAL_DISAGREE_S = 1;
@@ -557,7 +568,7 @@ public class RobotConstants {
         // angle, for every shot, like the TeleOp operator's hood nudge (- flatter / lower, + steeper; 1 TeleOp RT/LT
         // press = 1°). Read when Auto starts. -3 was still too high (preloads). Back to 0 once the table has entries
         // saved at Auto's own launch spots
-        public static double AUTO_HOOD_OFFSET_DEG = -5;
+        public static double AUTO_HOOD_OFFSET_DEG = -9;
         // Dec 12: Auto's turret aimed too far right: it starts this many degrees off the aim, like the TeleOp operator's
         // turret nudge (+ left / counter-clockwise, - right; 1 TeleOp press = TURRET_NUDGE, 1°). Read when Auto starts
         public static double AUTO_TURRET_OFFSET_DEG = 3;

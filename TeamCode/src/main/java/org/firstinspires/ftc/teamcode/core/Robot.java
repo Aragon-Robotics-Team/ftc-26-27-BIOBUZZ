@@ -5,9 +5,12 @@ import static com.pedropathing.ivy.commands.Commands.instant;
 // import static com.pedropathing.ivy.commands.Commands.lazy;
 import static com.pedropathing.ivy.commands.Commands.waitMs;
 import static com.pedropathing.ivy.commands.Commands.waitUntil;
+import static com.pedropathing.ivy.groups.Groups.deadline;
 import static com.pedropathing.ivy.groups.Groups.parallel;
 import static com.pedropathing.ivy.groups.Groups.sequential;
 // import static com.pedropathing.ivy.pedro.PedroCommands.follow;
+import static org.firstinspires.ftc.teamcode.core.RobotConstants.Gate.AUTO_PULSES;
+import static org.firstinspires.ftc.teamcode.core.RobotConstants.Gate.AUTO_PULSE_GAP_MS;
 import static org.firstinspires.ftc.teamcode.core.RobotConstants.Gate.AUTO_SHOOT_MS;
 import static org.firstinspires.ftc.teamcode.core.RobotConstants.Intake.PULSE_MS;
 
@@ -201,17 +204,29 @@ public class Robot {
      * For Auto: wait until the flywheel, turret and hood are on target (max 2 s so a slow flywheel can't stall), then
      * empty the robot. Always fires, like the driver's trigger in TeleOp: it doesn't check that the shot table (or the
      * model) covers this distance, so a table that doesn't reach the auto's launch spots no longer skips its shots.
-     * Every shot starts with a {@link #pulse()} (TeleOp's circle button) to shake the balls loose, then feeds for
-     * AUTO_SHOOT_MS. The pulse leaves the intake in intake mode, so it's still intaking after the shot.
+     * Every shot feeds for AUTO_SHOOT_MS with AUTO_PULSES {@link #pulse()}s (TeleOp's circle button) to shake the
+     * balls loose: one as the gate opens, the next AUTO_PULSE_GAP_MS after each. The pulse leaves the intake in intake
+     * mode, so it's still intaking after the shot.
      */
     public Command shoot() {
         return sequential(
                 waitUntil(launcher::isAimedAndAtSpeed).raceWith(waitMs(2000)),
                 startShooting(),
-                pulse(),
-                waitMs(AUTO_SHOOT_MS),
+                // The gate stays open AUTO_SHOOT_MS; the pulses run inside it
+                deadline(waitMs(AUTO_SHOOT_MS), pulses()),
                 stopShooting()
         );
+    }
+
+    /** AUTO_PULSES pulses, AUTO_PULSE_GAP_MS apart (start to start). */
+    private Command pulses() {
+        int count = Math.max(1, AUTO_PULSES);
+        Command[] steps = new Command[2 * count - 1];
+        for (int i = 0; i < count; i++) {
+            steps[2 * i] = pulse();
+            if (i < count - 1) steps[2 * i + 1] = waitMs(Math.max(0, AUTO_PULSE_GAP_MS - PULSE_MS));
+        }
+        return sequential(steps);
     }
 
     // ARDUCAM DISABLED: chasePollen and driveTo (driveTo was only used by the chase test and Solo Carry, and needs

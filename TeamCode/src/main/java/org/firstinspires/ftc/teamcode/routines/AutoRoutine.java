@@ -2,20 +2,28 @@ package org.firstinspires.ftc.teamcode.routines;
 
 import static com.pedropathing.api.Paths.line;
 import static com.pedropathing.ivy.commands.Commands.instant;
+import static com.pedropathing.ivy.commands.Commands.lazy;
 import static com.pedropathing.ivy.commands.Commands.waitMs;
 import static com.pedropathing.ivy.commands.Commands.waitUntil;
 import static com.pedropathing.ivy.groups.Groups.sequential;
 import static com.pedropathing.ivy.pedro.PedroCommands.follow;
 import static org.firstinspires.ftc.teamcode.core.RobotConstants.Intake.FLOWER_INTAKE_MS;
 import static org.firstinspires.ftc.teamcode.core.RobotConstants.Intake.FLOWER_PUSH_MS;
+import static org.firstinspires.ftc.teamcode.core.RobotConstants.Vision.AUTO_CROSS_BACK_LATEST_S;
+import static org.firstinspires.ftc.teamcode.core.RobotConstants.Vision.AUTO_HIVE_DETECTION;
+import static org.firstinspires.ftc.teamcode.core.RobotConstants.Vision.AUTO_HIVE_FRESH_S;
+import static org.firstinspires.ftc.teamcode.core.RobotConstants.Vision.AUTO_HIVE_LOOK_MS;
 
 import com.pedropathing.api.PoseFactory;
 import com.pedropathing.follower.Follower;
 import com.pedropathing.ivy.Command;
 import com.pedropathing.math.Pose;
 import com.pedropathing.paths.Path;
+import com.qualcomm.robotcore.util.ElapsedTime;
 
 import org.firstinspires.ftc.teamcode.core.Alliance;
+import org.firstinspires.ftc.teamcode.core.Hive;
+import org.firstinspires.ftc.teamcode.core.MatchState;
 import org.firstinspires.ftc.teamcode.core.Robot;
 
 /**
@@ -34,6 +42,10 @@ public abstract class AutoRoutine {
     protected final Alliance alliance;
     protected final PoseFactory poseFactory;
     protected final FieldPoses poses;
+    /** Time since Auto started (routines are built in Auto.start()). */
+    protected final ElapsedTime autoClock = new ElapsedTime();
+    /** What shootUpCellFromFlowerSide last decided, for telemetry. */
+    private String hiveCheck = null;
 
     protected AutoRoutine(Robot robot, Alliance alliance) {
         this.robot = robot;
@@ -60,7 +72,12 @@ public abstract class AutoRoutine {
 
     /** What it's doing, for the driver station during the match; null shows nothing. */
     public String status() {
-        return null;
+        return hiveCheck;
+    }
+
+    /** The last flower-side hive check, for a routine's own status() to show; null before the first. */
+    protected String hiveCheck() {
+        return hiveCheck;
     }
 
     /**
@@ -103,6 +120,73 @@ public abstract class AutoRoutine {
                 follow(follower, lineBetween(in, out)),
                 leaving,
                 follow(follower, lineBetween(out, approach))
+        );
+    }
+
+    /**
+     * The volley from the flower-side launch spot (flowerLaunchHeading, where the robot must be), into the LEFT cell if
+     * it's up, else across the field into RIGHT. Looks up to AUTO_HIVE_LOOK_MS for the LEFT cell's tags (the turret is
+     * on the up cell, and the shot waits for the aim anyway):
+     * <ul>
+     *   <li>the camera reads the LEFT cell's tags as up: shoot here.</li>
+     *   <li>the camera reads RIGHT up (MatchState.hive), or no LEFT tags read up: the volley before didn't tip the hive. A down
+     *       cell's tags face away, so seeing none is the sign. Down the middle to rightLaunch, shoot RIGHT,
+     *       {@code afterRightShot}, then back up the middle to here; or, past AUTO_CROSS_BACK_LATEST_S, park at
+     *       bottomPark and stay there.</li>
+     *   <li>hive detection off, or the camera hasn't seen any of our tags all match (not working): shoot here, the old
+     *       assumption.</li>
+     * </ul>
+     */
+    protected Command shootUpCellFromFlowerSide(Command afterRightShot) {
+        return sequential(
+                waitUntil(() -> MatchState.hive == Hive.RIGHT || robot.hiveVision.secondsSinceReadUp(Hive.LEFT) < AUTO_HIVE_FRESH_S)
+                        .raceWith(waitMs((long) AUTO_HIVE_LOOK_MS)),
+                lazy(() -> {
+                    boolean cameraWorking = AUTO_HIVE_DETECTION && robot.hiveVision.isAvailable()
+                            && (robot.hiveVision.secondsSinceSeen(Hive.LEFT) < 1e6
+                            || robot.hiveVision.secondsSinceSeen(Hive.RIGHT) < 1e6);
+                    boolean leftSeen = robot.hiveVision.secondsSinceReadUp(Hive.LEFT) < AUTO_HIVE_FRESH_S;
+                    if (!cameraWorking) {
+                        hiveCheck = "hive check: no camera, assuming LEFT up";
+                        return robot.shoot();
+                    }
+                    if (MatchState.hive == Hive.LEFT && leftSeen) {
+                        hiveCheck = "hive check: LEFT up (tags seen), shooting here";
+                        return robot.shoot();
+                    }
+                    hiveCheck = MatchState.hive == Hive.RIGHT ? "hive check: camera reads RIGHT up, crossing"
+                            : "hive check: no LEFT tags, RIGHT must be up, crossing";
+                    return shootRightAcrossTheField(afterRightShot);
+                })
+        );
+    }
+
+    /** {@link #shootUpCellFromFlowerSide(Command)} with nothing extra after a RIGHT shot. */
+    protected Command shootUpCellFromFlowerSide() {
+        return shootUpCellFromFlowerSide(instant(() -> {}));
+    }
+
+    private Command shootRightAcrossTheField(Command afterRightShot) {
+        return sequential(
+                robot.setHive(Hive.RIGHT),
+                follow(follower, lineBetween(poses.flowerLaunchHeading, poses.flowerLaunch)),
+                follow(follower, lineBetween(poses.flowerLaunch, poses.gardenCenterLine)),
+                follow(follower, lineBetween(poses.gardenCenterLine, poses.rightLaunch)),
+                robot.shoot(),
+                afterRightShot,
+                lazy(() -> {
+                    if (autoClock.seconds() > AUTO_CROSS_BACK_LATEST_S) {
+                        hiveCheck = "hive check: shot RIGHT, too late to go back: parked";
+                        return sequential(
+                                follow(follower, lineBetween(poses.rightLaunch, poses.bottomPark)),
+                                waitUntil(() -> false)); // the rest of the routine doesn't run
+                    }
+                    hiveCheck = "hive check: shot RIGHT, back to the flower side";
+                    return sequential(
+                            follow(follower, lineBetween(poses.rightLaunch, poses.gardenCenterLine)),
+                            follow(follower, lineBetween(poses.gardenCenterLine, poses.flowerLaunch)),
+                            follow(follower, lineBetween(poses.flowerLaunch, poses.flowerLaunchHeading)));
+                })
         );
     }
 }

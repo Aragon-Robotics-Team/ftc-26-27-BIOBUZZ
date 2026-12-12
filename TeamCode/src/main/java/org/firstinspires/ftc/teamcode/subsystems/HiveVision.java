@@ -77,6 +77,8 @@ public class HiveVision implements Subsystem {
     private int switches = 0;
     // When a tag on our LEFT / RIGHT cell was last in a frame (System.nanoTime seconds), for secondsSinceSeen
     private double leftSeenAt = Double.NEGATIVE_INFINITY, rightSeenAt = Double.NEGATIVE_INFINITY;
+    // When a frame last read our LEFT / RIGHT cell as up (our tags agreeing), for secondsSinceReadUp
+    private double leftUpAt = Double.NEGATIVE_INFINITY, rightUpAt = Double.NEGATIVE_INFINITY;
 
     private FusedLocalizer localizer;   // null: tags don't go to the pose
     // Turret angle each loop (a ring of the last TURRET_HISTORY), to look up where it was when a frame was taken
@@ -226,6 +228,9 @@ public class HiveVision implements Subsystem {
         }
         lastFrame = HiveReader.read(tags, MatchState.alliance, LENS_HEIGHT, TILT, HEIGHT_THRESHOLD);
 
+        if (!lastFrame.conflict && lastFrame.up == Hive.LEFT) leftUpAt = now();
+        else if (!lastFrame.conflict && lastFrame.up == Hive.RIGHT) rightUpAt = now();
+
         Hive next = tracker.onFrame(now(), frameId, lastFrame.up, lastFrame.conflict, MatchState.hive);
         if (next != null) {
             MatchState.hive = next;
@@ -265,6 +270,11 @@ public class HiveVision implements Subsystem {
      */
     public double secondsSinceSeen(Hive cell) {
         return now() - (cell == Hive.LEFT ? leftSeenAt : rightSeenAt);
+    }
+
+    /** Seconds since a frame read our cell {@code cell} as up (our tags agreeing), infinite if never. */
+    public double secondsSinceReadUp(Hive cell) {
+        return now() - (cell == Hive.LEFT ? leftUpAt : rightUpAt);
     }
 
     /** Where to aim for a cell: its target moved by what the camera last saw of it (as is with AIM_FROM_TAGS off). */
