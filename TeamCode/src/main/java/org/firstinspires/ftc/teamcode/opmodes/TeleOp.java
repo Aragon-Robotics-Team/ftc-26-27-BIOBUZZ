@@ -55,6 +55,7 @@ import org.firstinspires.ftc.teamcode.util.PanelsDisplay;
  *   dpad left/right nudge turret         dpad up/down  nudge flywheel speed ±VELOCITY_NUDGE
  *   RB / LB         flywheel speed ±VELOCITY_NUDGE_BIG    RT / LT  hood steeper / flatter by HOOD_NUDGE
  *   left stick button  clear the speed, hood and turret nudges
+ *   triangle        shot table / MANUAL shot (fixed MANUAL_FLYWHEEL_SPEED and hood; turret still aims)
  *   hold cross      unjam: flywheel backward gently, gate open, intake outward; let go and all three go back
  *   square / circle tap: hive LEFT / RIGHT cell is up (the Limelight keeps checking it)
  *                   hold 1 s: set that cell and lock / unlock automatic hive detection (short rumble)
@@ -215,6 +216,8 @@ public class TeleOp extends OpMode {
         if (gamepad2.rightTriggerWasPressed()) schedule(robot.launcher.nudgeHood(+1));
         if (gamepad2.leftTriggerWasPressed()) schedule(robot.launcher.nudgeHood(-1));
         if (gamepad2.leftStickButtonWasPressed()) schedule(robot.launcher.clearNudges());
+        // Shot table <-> manual shot (MANUAL_FLYWHEEL_SPEED, MANUAL_HOOD_FROM_VERTICAL_DEG); the turret keeps aiming
+        if (gamepad2.triangleWasPressed()) schedule(robot.launcher.toggleManualShot());
 
         if (gamepad2.crossWasPressed()) schedule(robot.startUnjam());
         if (gamepad2.crossWasReleased()) schedule(robot.stopUnjam());
@@ -294,6 +297,7 @@ public class TeleOp extends OpMode {
         telemetry.addLine(flywheelLine(launcher));
         telemetry.addLine(turretLine(launcher));
         telemetry.addLine(hoodLine(launcher));
+        telemetry.addLine(launcher.shotModeSummary()); // TABLE or MANUAL (gamepad 2 triangle)
         telemetry.addLine("Alliance " + Html.alliance(MatchState.alliance));
         telemetry.addLine("Hive " + bold(color(MatchState.hive.toString(), MatchState.hive == Hive.LEFT ? PINK : CYAN)) + " " + hiveVisionWord());
         telemetry.addLine("Intake " + intakeWord(robot.intake.getMode()) + (robot.intake.isUnjamming()

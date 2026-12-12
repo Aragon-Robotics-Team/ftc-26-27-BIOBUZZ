@@ -57,7 +57,7 @@ public class RobotConstants {
         public static double UNJAM_POWER = -1.0;
         // Pulse (TeleOp gamepad 1 circle): gate held open and the intake at OUTTAKE_POWER for this long, then the
         // intake goes to intake mode and stays on. A quick back-and-forth to shake a stuck ball loose while shooting
-        public static double PULSE_MS = 100; // was 200 (Dec 11): too long
+        public static double PULSE_MS = 150; // was 200 (Dec 11): too long
         // Auto at a flower (AutoRoutine.intakeAtFlower): push in for up to FLOWER_PUSH_MS, then hold there this long
         // with the intake on (Dec 12: 3 s, it wasn't getting the flower's pollen)
         public static double FLOWER_INTAKE_MS = 3000;
@@ -557,6 +557,25 @@ public class RobotConstants {
         // Off Nov 14: the model sets the flywheel speed. On Dec 11: the model's hood was far off, so the table now
         // records the hood too, and sets both (entries with a hood; until there are any, the hood is the model's)
         public static boolean USE_SHOT_TABLE = true;
+        // Dec 12: MANUAL shot, toggled in TeleOp with gamepad 2 triangle (starts in shot table mode each OpMode): every
+        // shot at this one flywheel speed and hood, nothing from the shot table or the model. The turret still aims at
+        // the hive. The operator's speed / hood nudges still add on top (they start at 0).
+        public static double MANUAL_FLYWHEEL_SPEED = 1100; // ticks/sec
+        // Hood in the team's scale, from vertical: 15° (min, servo 0.72) to 35° (max, servo 0.21). 22° from vertical =
+        // a 68° launch angle (the code's scale, 90° minus it) = servo 0.542
+        public static double MANUAL_HOOD_FROM_VERTICAL_DEG = 22;
+        // Dec 12: Auto uses a manual shot too, preset per launch zone (by which half of the field the robot is in, our
+        // side's coordinates): CLOSE = the audience half (startLaunch, rightLaunch: RIGHT cell), FAR = the rear half
+        // (flowerLaunchHeading: LEFT cell). While true, AUTO_FIXED_HOOD, AUTO_HOOD_OFFSET_DEG and AUTO_FLYWHEEL_SPEED
+        // aren't used (AUTO_TURRET_OFFSET_DEG still is). False: Auto as before
+        public static boolean AUTO_MANUAL_SHOT = true;
+        // Hoods from vertical like MANUAL_HOOD_FROM_VERTICAL_DEG: 20.5° = a 69.5° launch angle (servo 0.580)
+        public static double AUTO_CLOSE_FLYWHEEL_SPEED = 1140;
+        public static double AUTO_CLOSE_HOOD_FROM_VERTICAL_DEG = 20.5;
+        public static double AUTO_FAR_FLYWHEEL_SPEED = 1090;
+        public static double AUTO_FAR_HOOD_FROM_VERTICAL_DEG = 20.5;
+        // Red-side y dividing the zones: the field's middle (the hive's center)
+        public static double AUTO_FAR_ZONE_Y = 72;
         // Dec 11: true = the speed and hood of the calibrated spot nearest this distance, as saved (no in-between
         // values): the interpolated / extrapolated ones were off. False = a straight line between the spots either side
         public static boolean SHOT_TABLE_NEAREST = true;
@@ -579,12 +598,12 @@ public class RobotConstants {
         // the code's HOOD_MIN / MAX_ANGLE are the LAUNCH angle above horizontal, 90° minus that: 75° to 55°. So the
         // team's min is the code's max. 18° from vertical = a 72° launch (servo 0.644)
         public static boolean AUTO_FIXED_HOOD = true;
-        public static double AUTO_HOOD_FROM_VERTICAL_DEG = 22;
+        public static double AUTO_HOOD_FROM_VERTICAL_DEG = 19;
         // Fixed Auto flywheel speed (ticks/sec). 0 = from the shot table / model as now (Dec 12: that speed is good)
         public static double AUTO_FLYWHEEL_SPEED = 0;
         // Dec 12: Auto's turret aimed too far right: it starts this many degrees off the aim, like the TeleOp operator's
         // turret nudge (+ left / counter-clockwise, - right; 1 TeleOp press = TURRET_NUDGE, 1°). Read when Auto starts
-        public static double AUTO_TURRET_OFFSET_DEG = 3;
+        public static double AUTO_TURRET_OFFSET_DEG = 0; // Start/close launch: 1140, 69.5deg; far launch: 1090,69.5
     }
 
     /** Red-side poses in Pedro coordinates (inches). Blue is rotated 180° with Alliance.apply; never write blue poses. */

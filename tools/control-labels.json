@@ -30,6 +30,7 @@
     "gamepad2.right_trigger": "Hood steeper (higher arc)",
     "gamepad2.left_trigger": "Hood flatter",
     "gamepad2.left_stick_button": "Clear the speed, hood and turret nudges",
+    "gamepad2.triangle": "Shot table / MANUAL shot (fixed speed + hood, turret still aims)",
     "gamepad2.cross": "Hold: unjam (flywheel backward slowly, gate open, intake out)",
     "gamepad2.square": "Tap: hive LEFT cell is up. Hold 1 s: also lock / unlock auto hive",
     "gamepad2.circle": "Tap: hive RIGHT cell is up. Hold 1 s: also lock / unlock auto hive",

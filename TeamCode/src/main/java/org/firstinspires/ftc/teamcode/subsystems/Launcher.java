@@ -26,6 +26,7 @@ import com.qualcomm.robotcore.util.ElapsedTime;
 import com.qualcomm.robotcore.util.Range;
 
 import org.firstinspires.ftc.robotcore.external.Telemetry;
+import org.firstinspires.ftc.teamcode.core.MatchState;
 import org.firstinspires.ftc.teamcode.core.RobotConstants.Launcher.TurretMode;
 import org.firstinspires.ftc.teamcode.core.ShotSolver;
 import org.firstinspires.ftc.teamcode.core.ShotSolver.Shot;
@@ -144,6 +145,11 @@ public class Launcher implements Subsystem {
     private boolean overCap = false;
     // The last flywheel speed (before the nudge) for a shot within the cap, NaN before the first
     private double lastInRange = Double.NaN;
+    // Manual shot (TeleOp gamepad 2 triangle): MANUAL_FLYWHEEL_SPEED and MANUAL_HOOD_FROM_VERTICAL_DEG for every shot
+    private boolean manual = false;
+    // Auto's manual shot: the AUTO_CLOSE_* / AUTO_FAR_* preset by launch zone instead (the robot's half of the field)
+    private boolean manualByZone = false;
+    private boolean inFarZone = false; // from the last pose enableFlywheel() / aimAt() saw
 
     public Launcher(HardwareMap hardwareMap) {
         flywheel = hardwareMap.get(DcMotorEx.class, FLYWHEEL_MOTOR_NAME);
@@ -226,6 +232,14 @@ public class Launcher implements Subsystem {
             Pose goal = target.get();
             // Under the limit it's the turret's shot, and the solver solves it once for both
             flywheelShot = (velocity == actual ? shotSolver : limitedSolver).solve(pose, velocity, goal);
+            if (manual) {
+                // One fixed speed whatever the distance (the shot above is only for the readouts)
+                usingTable = false;
+                overCap = false;
+                updateZone(pose);
+                targetVelocity = Math.min(manualSpeed() + velocityNudge, FLYWHEEL_SPEED_CAP);
+                return;
+            }
             usingTable = USE_SHOT_TABLE && !ShotTable.isEmpty();
             if (usingTable) {
                 tableDistance = tableDistance(pose, velocity, goal, flywheelShot);
@@ -363,6 +377,7 @@ public class Launcher implements Subsystem {
                 if (hoodShot.feasible) aim = hoodShot;
             }
             setTurretTarget(aim.turretAngle + turretNudge, aim.turretRate);
+            if (manual) updateZone(pose);
             hoodTarget = ShotSolver.clampHood(hoodFor(aim));
         }).setEnd(end -> {
             // Hold the last angle; a leftover feedforward would drag the turret off it
@@ -381,6 +396,7 @@ public class Launcher implements Subsystem {
     private double hoodFor(Shot aim) {
         hoodFromTable = false;
         if (!Double.isNaN(hoodOverride)) return hoodOverride;
+        if (manual) return manualHoodAngle() + hoodNudge;
         if (usingTable) {
             double position = ShotTable.hoodAt(tableDistance);
             if (!Double.isNaN(position)) {
@@ -473,6 +489,7 @@ public class Launcher implements Subsystem {
     }
 
     private double flywheelTolerance() {
+        if (manual) return SHOT_TABLE_TOLERANCE;
         if (usingTable) {
             // The model's margin as a fraction of the speed, applied to the table's speed
             if (flywheelShot == null || !flywheelShot.feasible || flywheelShot.exitSpeed <= 0) return SHOT_TABLE_TOLERANCE;
@@ -487,12 +504,60 @@ public class Launcher implements Subsystem {
      * shot model (not the shot table, not a hand-held speed), and not unjamming (the measured speed means nothing then).
      */
     public boolean isHoodCompensating() {
-        return HOOD_COMPENSATION && isSpinning() && !unjamming && flywheelShot != null && !usingTable;
+        return HOOD_COMPENSATION && isSpinning() && !unjamming && flywheelShot != null && !usingTable && !manual;
     }
 
     /** With hood compensation, a hood angle in range gets the ball in at the flywheel's measured speed. */
     private boolean hoodCanMakeUp() {
         return hoodShot != null && hoodShot.feasible;
+    }
+
+    /** Manual shot on: every shot at MANUAL_FLYWHEEL_SPEED and MANUAL_HOOD_FROM_VERTICAL_DEG (no table, no model). */
+    public boolean isManualShot() {
+        return manual;
+    }
+
+    public void setManualShot(boolean on) {
+        manual = on;
+    }
+
+    /** Auto: with the manual shot on, pick the CLOSE / FAR preset by launch zone (AUTO_CLOSE_* / AUTO_FAR_*). */
+    public void setManualShotByZone(boolean on) {
+        manualByZone = on;
+    }
+
+    private void updateZone(Pose pose) {
+        // Alliance.apply is its own inverse: our side's (red) coordinates
+        inFarZone = MatchState.alliance.apply(pose).y() > AUTO_FAR_ZONE_Y;
+    }
+
+    private double manualSpeed() {
+        if (!manualByZone) return MANUAL_FLYWHEEL_SPEED;
+        return inFarZone ? AUTO_FAR_FLYWHEEL_SPEED : AUTO_CLOSE_FLYWHEEL_SPEED;
+    }
+
+    private double manualHoodFromVerticalDeg() {
+        if (!manualByZone) return MANUAL_HOOD_FROM_VERTICAL_DEG;
+        return inFarZone ? AUTO_FAR_HOOD_FROM_VERTICAL_DEG : AUTO_CLOSE_HOOD_FROM_VERTICAL_DEG;
+    }
+
+    /** Switch between the manual shot and the shot table (TeleOp gamepad 2 triangle). */
+    public Command toggleManualShot() {
+        return instant(() -> manual = !manual);
+    }
+
+    /** The manual hood as a launch angle (radians): 90° minus the team's from-vertical angle. */
+    private double manualHoodAngle() {
+        return Math.toRadians(90 - manualHoodFromVerticalDeg());
+    }
+
+    /** One line on the shot mode for telemetry. */
+    public String shotModeSummary() {
+        if (!manual) return "Shot mode: TABLE (G2 triangle: manual)";
+        double angle = ShotSolver.clampHood(manualHoodAngle());
+        String zone = !manualByZone ? "" : inFarZone ? " FAR" : " CLOSE";
+        return String.format("Shot mode: MANUAL%s  %.0f ticks/s, hood %.1f° from vertical (%.1f° launch, servo %.3f)",
+                zone, manualSpeed(), 90 - Math.toDegrees(angle), Math.toDegrees(angle), hoodPosition(angle));
     }
 
     /** True while the flywheel speed comes from the shot table rather than the shot model. */
@@ -659,6 +724,7 @@ public class Launcher implements Subsystem {
 
     /** False when aiming at a target that no flywheel speed can reach from here (e.g. too close for the hood). */
     public boolean hasShot() {
+        if (manual) return true; // fixed shot: the driver decides where it scores from
         if (overCap) return false; // farther than we ever score from
         // With the table, "in range" is the table's measured range: the model's reach no longer decides it.
         // An infeasible model shot still points the turret straight at the target, which is right standing still.
@@ -991,6 +1057,7 @@ public class Launcher implements Subsystem {
                             turretShot != null ? Math.toDegrees(turretShot.hoodAngle) : Double.NaN)
                     : "no hood angle reaches at this flywheel speed: holding the plan");
         }
+        if (manual) telemetry.addLine(shotModeSummary());
         if (usingTable) {
             telemetry.addData("Shot table", "%.0f in → %.0f ticks/s%s%s   [%s]", tableDistance, tableVelocity,
                     hoodFromTable ? String.format(", hood %.1f°", Math.toDegrees(hoodTarget)) : ", hood from the model",
