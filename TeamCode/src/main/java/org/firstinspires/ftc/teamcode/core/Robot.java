@@ -192,11 +192,14 @@ public class Robot {
      * For Auto: wait until the flywheel, turret and hood are on target (max 2 s so a slow flywheel can't stall), then
      * empty the robot. Always fires, like the driver's trigger in TeleOp: it doesn't check that the shot table (or the
      * model) covers this distance, so a table that doesn't reach the auto's launch spots no longer skips its shots.
+     * Every shot starts with a {@link #pulse()} (TeleOp's circle button) to shake the balls loose, then feeds for
+     * AUTO_SHOOT_MS. The pulse leaves the intake in intake mode, so it's still intaking after the shot.
      */
     public Command shoot() {
         return sequential(
                 waitUntil(launcher::isAimedAndAtSpeed).raceWith(waitMs(2000)),
                 startShooting(),
+                pulse(),
                 waitMs(AUTO_SHOOT_MS),
                 stopShooting()
         );
