@@ -419,6 +419,11 @@ public class Launcher implements Subsystem {
         return instant(() -> hoodNudge += direction * HOOD_NUDGE);
     }
 
+    /** Set the hood nudge straight (radians, + steeper, - flatter). Auto starts with AUTO_HOOD_OFFSET_DEG. */
+    public void setHoodNudge(double radians) {
+        hoodNudge = radians;
+    }
+
     /** Zero the operator's flywheel, hood and turret nudges. */
     public Command clearNudges() {
         return instant(() -> {
@@ -590,11 +595,44 @@ public class Launcher implements Subsystem {
     }
 
     /**
-     * The turret is held at a soft limit (TURRET_MIN_ANGLE / TURRET_MAX_ANGLE), usually because the shot needs it
-     * turned past one, so the drivetrain has to turn instead.
+     * The turret is held at a soft limit ({@link #getTurretMinAngle()} / {@link #getTurretMaxAngle()}), usually
+     * because the shot needs it turned past one, so the drivetrain has to turn instead.
      */
     public boolean isTurretAtLimit() {
-        return turretTargetAngle == TURRET_MIN_ANGLE || turretTargetAngle == TURRET_MAX_ANGLE;
+        double[] limits = turretLimits();
+        return turretTargetAngle == limits[0] || turretTargetAngle == limits[1];
+    }
+
+    /**
+     * The lowest turret angle (radians) the turret is sent to: TURRET_MIN_ANGLE, or in POSITION mode higher if the
+     * servos reach TURRET_SERVO_MIN_POSITION / MAX_POSITION first.
+     */
+    public double getTurretMinAngle() {
+        return turretLimits()[0];
+    }
+
+    /** The highest turret angle (radians) the turret is sent to; see {@link #getTurretMinAngle()}. */
+    public double getTurretMaxAngle() {
+        return turretLimits()[1];
+    }
+
+    /** {min, max} turret angle: the angle soft limits, narrowed in POSITION mode to what the servo limits allow. */
+    private double[] turretLimits() {
+        if (!positionMode) return new double[] {TURRET_MIN_ANGLE, TURRET_MAX_ANGLE};
+        return TurretServoMap.angleLimits(TURRET_MIN_ANGLE, TURRET_MAX_ANGLE, leftServoMin(), leftServoMax(),
+                TURRET_SERVO_ZERO_POSITION, TURRET_SERVO_DEG_PER_UNIT);
+    }
+
+    // The left servo's position range: TURRET_SERVO_MIN / MAX_POSITION, and narrower by the right one's trim, so the
+    // right one (left + trim) stays inside them too
+    private static double leftServoMin() {
+        double min = TURRET_SERVO_MIN_POSITION;
+        return TURRET_RIGHT_SERVO_ENABLED ? Math.max(min, min - TURRET_RIGHT_SERVO_TRIM) : min;
+    }
+
+    private static double leftServoMax() {
+        double max = TURRET_SERVO_MAX_POSITION;
+        return TURRET_RIGHT_SERVO_ENABLED ? Math.min(max, max - TURRET_RIGHT_SERVO_TRIM) : max;
     }
 
     private double turretTolerance() {
@@ -674,15 +712,16 @@ public class Launcher implements Subsystem {
     }
 
     /**
-     * Kept to [TURRET_MIN_ANGLE, TURRET_MAX_ANGLE], so targets past the limits need the drivetrain to turn. Past
+     * Kept to the soft limits ({@link #getTurretMinAngle()}, {@link #getTurretMaxAngle()}), so targets past the limits need the drivetrain to turn. Past
      * them, the turret parks on the limit the target left through and stays there until the target is back in range
      * (TurretLimits), rather than swinging between the limits as the target crosses straight behind the robot.
      * @param rate how fast the target is moving (radians/sec), for the feedforward
      */
     private void setTurretTarget(double angle, double rate) {
         turretWantedAngle = Angle.normalizeSigned(angle);
+        double[] limits = turretLimits();
         turretTargetAngle = TurretLimits.target(turretWantedAngle, turretTargetAngle, turretTargetClipped,
-                TURRET_MIN_ANGLE, TURRET_MAX_ANGLE);
+                limits[0], limits[1]);
         turretTargetClipped = turretTargetAngle != turretWantedAngle;
         // Parked on a soft limit: don't push into it
         turretTargetRate = turretTargetClipped ? 0 : rate;
@@ -807,8 +846,8 @@ public class Launcher implements Subsystem {
         if (dt > 0) turretVelocity = (turretAngle - lastTurretAngle) / dt;
         lastTurretAngle = turretAngle;
 
-        double angle = Range.clip(turretTargetAngle + turretTargetRate * TURRET_SERVO_LEAD_S,
-                TURRET_MIN_ANGLE, TURRET_MAX_ANGLE);
+        double[] limits = turretLimits();
+        double angle = Range.clip(turretTargetAngle + turretTargetRate * TURRET_SERVO_LEAD_S, limits[0], limits[1]);
         if (Math.abs(angle - turretCommanded) > Math.toRadians(2)) turretHeld.reset();
         turretCommanded = angle;
         sendTurretPosition(TurretServoMap.position(angle, TURRET_SERVO_ZERO_POSITION, TURRET_SERVO_DEG_PER_UNIT));
@@ -829,8 +868,12 @@ public class Launcher implements Subsystem {
     private static final double TURRET_REWRAP_WINDOW = Math.toRadians(25);
     private static final double TURRET_REWRAP_HOLD_S = 0.5;
 
-    /** Both servos to a position; only when it moved more than TURRET_SERVO_RESEND_DEG (servo writes cost loop time). */
+    /**
+     * Both servos to a position; only when it moved more than TURRET_SERVO_RESEND_DEG (servo writes cost loop time).
+     * Kept to TURRET_SERVO_MIN / MAX_POSITION (the angle limits already are; this is the last guard).
+     */
     private void sendTurretPosition(double position) {
+        position = Range.clip(position, leftServoMin(), leftServoMax());
         double resend = TURRET_SERVO_RESEND_DEG / Math.abs(TURRET_SERVO_DEG_PER_UNIT);
         if (Double.isNaN(turretServoPosition) || Math.abs(position - turretServoPosition) >= resend) {
             boolean first = Double.isNaN(turretServoPosition);
@@ -840,7 +883,8 @@ public class Launcher implements Subsystem {
             turretServoPosition = position;
         }
         if (TURRET_RIGHT_SERVO_ENABLED) {
-            double right = Range.clip(turretServoPosition + TURRET_RIGHT_SERVO_TRIM, 0, 1);
+            double right = Range.clip(turretServoPosition + TURRET_RIGHT_SERVO_TRIM,
+                    TURRET_SERVO_MIN_POSITION, TURRET_SERVO_MAX_POSITION);
             if (Double.isNaN(turretRightSent) || turretRightLimp || Math.abs(right - turretRightSent) > 1e-4) {
                 turretRightPos.setPosition(right);
                 turretRightPos.setPwmEnable();

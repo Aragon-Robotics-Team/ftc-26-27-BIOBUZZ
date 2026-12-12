@@ -90,4 +90,35 @@ public class TurretServoMapTest {
         assertNull(TurretServoMap.calibrate(0.4, 0.1, 0.4, 0.2));
         assertNull(TurretServoMap.calibrate(0.4, 0.1, 0.6, 0.1));
     }
+
+    @Test
+    public void servoLimitsNarrowTheAngleLimits() {
+        // 0.2 floor: (0.2 - 0.495) * 337.6 = -99.592°, tighter than -167°. 1.0 ceiling is past +135°, so +135° stays
+        double[] l = TurretServoMap.angleLimits(Math.toRadians(-167), Math.toRadians(135), 0.2, 1.0, 0.495, 337.6);
+        assertEquals(-99.592, Math.toDegrees(l[0]), 1e-6);
+        assertEquals(135, Math.toDegrees(l[1]), 1e-6);
+    }
+
+    @Test
+    public void servoLimitsWorkWithAReversedServo() {
+        // Higher positions turn it clockwise: the 0.2 floor is now the left (+) side
+        double[] l = TurretServoMap.angleLimits(Math.toRadians(-167), Math.toRadians(135), 0.2, 1.0, 0.495, -337.6);
+        assertEquals(-167, Math.toDegrees(l[0]), 1e-6);
+        assertEquals(99.592, Math.toDegrees(l[1]), 1e-6);
+    }
+
+    @Test
+    public void fullServoRangeLeavesTheAngleLimits() {
+        double[] l = TurretServoMap.angleLimits(Math.toRadians(-167), Math.toRadians(135), 0, 1, 0.495, 337.6);
+        assertEquals(-167, Math.toDegrees(l[0]), 1e-6);
+        assertEquals(135, Math.toDegrees(l[1]), 1e-6);
+    }
+
+    @Test
+    public void nonOverlappingLimitsCollapseToTheServoRange() {
+        // Servo only reaches -99.6°..-66°, angle limits 0..135°: held at the servo's nearest end
+        double[] l = TurretServoMap.angleLimits(0, Math.toRadians(135), 0.2, 0.3, 0.495, 337.6);
+        assertEquals(l[0], l[1], EPS);
+        assertEquals((0.3 - 0.495) * 337.6, Math.toDegrees(l[0]), 1e-6);
+    }
 }

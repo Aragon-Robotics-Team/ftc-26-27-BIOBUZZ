@@ -40,12 +40,6 @@ public class TwoCycleGardenPark extends AutoRoutine {
     private Path gardenIntake1() {
         return line(poses.gardenBorder, poses.gardenIntake).linear(poses.gardenBorder, poses.gardenIntake);
     }
-    private Path gardenIntakeBack() {
-        return line(poses.gardenIntake, poses.gardenIntakeBack).linear(poses.gardenIntake, poses.gardenIntakeBack);
-    }
-    private Path gardenIntake2() {
-        return line(poses.gardenIntakeBack, poses.gardenIntake).linear(poses.gardenIntakeBack, poses.gardenIntake);
-    }
 
     private Path gardenToCenterLine() {
         return line(poses.gardenIntake, poses.gardenCenterLine).linear(poses.gardenIntake, poses.gardenCenterLine);
@@ -76,9 +70,6 @@ public class TwoCycleGardenPark extends AutoRoutine {
                 robot.intake.intake(),
                 follow(follower, prepareGardenIntake()),
                 follow(follower, gardenIntake1()).raceWith(waitMs(1500)),
-                waitMs(1000),
-                follow(follower, gardenIntakeBack()),
-                follow(follower, gardenIntake2()).raceWith(waitMs(1500)),
                 waitMs(1000),
                 follow(follower, gardenToCenterLine()),
 

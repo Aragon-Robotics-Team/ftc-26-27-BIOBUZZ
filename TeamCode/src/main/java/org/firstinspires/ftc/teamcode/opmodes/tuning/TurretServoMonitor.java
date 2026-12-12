@@ -64,8 +64,9 @@ public class TurretServoMonitor extends OpMode {
         if (gamepad1.leftBumperWasPressed()) { targetDegrees += 1; moved = true; }
         if (gamepad1.rightBumperWasPressed()) { targetDegrees -= 1; moved = true; }
         if (gamepad1.crossWasPressed()) { targetDegrees = 0; moved = true; }
-        targetDegrees = Range.clip(targetDegrees, Math.toDegrees(RobotConstants.Launcher.TURRET_MIN_ANGLE),
-                Math.toDegrees(RobotConstants.Launcher.TURRET_MAX_ANGLE));
+        // The Launcher's limits: the angle soft limits, narrowed to TURRET_SERVO_MIN / MAX_POSITION
+        targetDegrees = Range.clip(targetDegrees, Math.toDegrees(launcher.getTurretMinAngle()),
+                Math.toDegrees(launcher.getTurretMaxAngle()));
         if (moved) schedule(launcher.turnTurretTo(Math.toRadians(targetDegrees)));
 
         launcher.update();
@@ -85,6 +86,9 @@ public class TurretServoMonitor extends OpMode {
         panels.addData("Left maps to (deg)", fmt(Math.toDegrees(TurretServoMap.angle(left, zero, degPerUnit))));
         panels.addData("Right maps to (deg)", fmt(Math.toDegrees(TurretServoMap.angle(right, zero, degPerUnit))));
         panels.addData("Encoder angle (deg)", fmt(Math.toDegrees(launcher.getTurretAngle())));
+        panels.addData("Limits (deg)", String.format("%.1f .. %.1f   (servo %.3f .. %.3f)",
+                Math.toDegrees(launcher.getTurretMinAngle()), Math.toDegrees(launcher.getTurretMaxAngle()),
+                RobotConstants.Launcher.TURRET_SERVO_MIN_POSITION, RobotConstants.Launcher.TURRET_SERVO_MAX_POSITION));
         panels.update(telemetry);
     }
 

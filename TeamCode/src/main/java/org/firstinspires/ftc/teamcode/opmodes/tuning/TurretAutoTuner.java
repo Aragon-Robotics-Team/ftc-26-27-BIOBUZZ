@@ -1,8 +1,6 @@
 package org.firstinspires.ftc.teamcode.opmodes.tuning;
 
 import static com.pedropathing.ivy.Scheduler.schedule;
-import static org.firstinspires.ftc.teamcode.core.RobotConstants.Launcher.TURRET_MAX_ANGLE;
-import static org.firstinspires.ftc.teamcode.core.RobotConstants.Launcher.TURRET_MIN_ANGLE;
 
 import com.bylazar.configurables.annotations.Configurable;
 import com.bylazar.telemetry.PanelsTelemetry;
@@ -110,7 +108,8 @@ public class TurretAutoTuner extends LinearOpMode {
         double savedS = RobotConstants.Launcher.TURRET_KS;
         Scheduler.reset();
         launcher = new Launcher(hardwareMap); // reads where the turret is from its absolute encoder
-        safeAngle = Math.min(Math.toRadians(SAFE_ANGLE_DEG), Math.min(-TURRET_MIN_ANGLE, TURRET_MAX_ANGLE));
+        safeAngle = Math.min(Math.toRadians(SAFE_ANGLE_DEG),
+                Math.min(-launcher.getTurretMinAngle(), launcher.getTurretMaxAngle()));
         panels = PanelsTelemetry.INSTANCE.getTelemetry();
 
         if (launcher.isTurretPositionMode()) {
@@ -348,7 +347,7 @@ public class TurretAutoTuner extends LinearOpMode {
         double savedZero = RobotConstants.Launcher.TURRET_SERVO_ZERO_POSITION;
         double savedScale = RobotConstants.Launcher.TURRET_SERVO_DEG_PER_UNIT;
         double savedLead = RobotConstants.Launcher.TURRET_SERVO_LEAD_S;
-        double limit = Math.min(-TURRET_MIN_ANGLE, TURRET_MAX_ANGLE);
+        double limit = Math.min(-launcher.getTurretMinAngle(), launcher.getTurretMaxAngle());
         double sweep = Math.max(Math.toRadians(5), Math.min(Math.toRadians(SWEEP_DEG), limit - Math.toRadians(10)));
         safeAngle = Math.min(sweep + Math.toRadians(20), limit);
 

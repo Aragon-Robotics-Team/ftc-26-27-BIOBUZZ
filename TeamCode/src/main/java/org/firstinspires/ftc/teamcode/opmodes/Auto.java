@@ -14,6 +14,7 @@ import org.firstinspires.ftc.robotcore.external.Telemetry;
 import org.firstinspires.ftc.teamcode.core.Hive;
 import org.firstinspires.ftc.teamcode.core.MatchState;
 import org.firstinspires.ftc.teamcode.core.Robot;
+import org.firstinspires.ftc.teamcode.core.RobotConstants;
 import org.firstinspires.ftc.teamcode.routines.AutoRoutine;
 import org.firstinspires.ftc.teamcode.routines.Routines;
 import org.firstinspires.ftc.teamcode.util.Html;
@@ -97,6 +98,7 @@ public class Auto extends OpMode {
         routine.setUp();
 
         robot.start();
+        robot.launcher.setHoodNudge(Math.toRadians(RobotConstants.Launcher.AUTO_HOOD_OFFSET_DEG));
         // Every run is logged for the path planner (tools/path-planner, Logs tab)
         pathLog = PathLog.start(hardwareMap, follower, selected.toString(), MatchState.alliance);
         schedule(routine.autoRoutine());

@@ -6,6 +6,8 @@ import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
+import org.junit.After;
+import org.junit.Before;
 import org.junit.Test;
 
 import java.util.ArrayList;
@@ -13,6 +15,20 @@ import java.util.Arrays;
 import java.util.List;
 
 public class ShotTableTest {
+    private boolean savedNearest;
+
+    // Most of these check the interpolation; the nearest-entry lookup (the robot's default) has its own tests
+    @Before
+    public void interpolate() {
+        savedNearest = RobotConstants.Launcher.SHOT_TABLE_NEAREST;
+        RobotConstants.Launcher.SHOT_TABLE_NEAREST = false;
+    }
+
+    @After
+    public void restoreNearest() {
+        RobotConstants.Launcher.SHOT_TABLE_NEAREST = savedNearest;
+    }
+
     private static List<ShotTable.Entry> table(double[]... rows) {
         List<ShotTable.Entry> table = new ArrayList<>();
         for (double[] row : rows) ShotTable.addTo(table, new ShotTable.Entry(row[0], row[1]));
@@ -154,5 +170,40 @@ public class ShotTableTest {
         // Coverage is the hood entries' range too
         double extra = RobotConstants.Launcher.SHOT_TABLE_EXTRAPOLATE;
         assertFalse(ShotTable.covers(t, 50 - extra - 0.1));
+    }
+
+    @Test
+    public void nearestTakesTheClosestEntrysSpeedAndHood() {
+        RobotConstants.Launcher.SHOT_TABLE_NEAREST = true;
+        List<ShotTable.Entry> t = new ArrayList<>();
+        ShotTable.addTo(t, new ShotTable.Entry(30, 800, 0.30));
+        ShotTable.addTo(t, new ShotTable.Entry(45, 850, 0.45));
+        ShotTable.addTo(t, new ShotTable.Entry(60, 900, 0.60));
+        assertEquals(800, ShotTable.velocityAt(t, 36), 1e-9);
+        assertEquals(0.30, ShotTable.hoodAt(t, 36), 1e-9);
+        assertEquals(850, ShotTable.velocityAt(t, 40), 1e-9);
+        assertEquals(0.45, ShotTable.hoodAt(t, 40), 1e-9);
+        assertEquals(900, ShotTable.velocityAt(t, 55), 1e-9);
+        // Past either end: the end entry's values, not a line extended out
+        assertEquals(800, ShotTable.velocityAt(t, 20), 1e-9);
+        assertEquals(0.60, ShotTable.hoodAt(t, 70), 1e-9);
+    }
+
+    @Test
+    public void nearestUsesTheAverageOfSavesAtAboutTheSameDistance() {
+        RobotConstants.Launcher.SHOT_TABLE_NEAREST = true;
+        double savedMerge = RobotConstants.Launcher.SHOT_TABLE_MERGE;
+        try {
+            RobotConstants.Launcher.SHOT_TABLE_MERGE = 3;
+            List<ShotTable.Entry> t = new ArrayList<>();
+            ShotTable.addTo(t, new ShotTable.Entry(32.48, 780, 0.40));
+            ShotTable.addTo(t, new ShotTable.Entry(32.53, 868, 0.50));
+            ShotTable.addTo(t, new ShotTable.Entry(49.69, 890, 0.60));
+            assertEquals(824, ShotTable.velocityAt(t, 33), 1e-9);
+            assertEquals(0.45, ShotTable.hoodAt(t, 33), 1e-9);
+            assertEquals(890, ShotTable.velocityAt(t, 45), 1e-9);
+        } finally {
+            RobotConstants.Launcher.SHOT_TABLE_MERGE = savedMerge;
+        }
     }
 }

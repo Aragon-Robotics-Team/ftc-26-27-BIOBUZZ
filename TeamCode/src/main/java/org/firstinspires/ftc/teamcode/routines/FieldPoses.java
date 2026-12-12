@@ -24,8 +24,6 @@ public class FieldPoses {
     public final Pose gardenBorder;
     /** Inside the garden, at the end of the intake drive. */
     public final Pose gardenIntake;
-    /** Back up to try again. */
-    public final Pose gardenIntakeBack;
     /** After garden intake, adjust position to not hit flower */
     public final Pose adjustToPark;
     /** Bottom side of the loading zone. */
@@ -90,12 +88,11 @@ public class FieldPoses {
         startLaunch = poseFactory.of(59.808, 15.1732, 90);
         gardenBorder = poseFactory.of(9.577, 28.2910, -90);
         gardenIntake = poseFactory.of(9.561, 13.2993, -90);
-        gardenIntakeBack = poseFactory.of(9.561, 25.2993, -90);
         adjustToPark = poseFactory.of(38.561, 24.2993, -90);
         bottomPark = poseFactory.of(10.5389, 96.1701, 0);
         topPark = poseFactory.of(11.4049, 124.6458, 0);
         gardenCenterLine = poseFactory.of(63.5, 25, 90);
-        flowerLaunch = poseFactory.of(63.5, 120, 90);
+        flowerLaunch = poseFactory.of(63.5, 120, 0);
         flowerLaunchHeading = poseFactory.of(59.808, 125, 0);
         flowerIntake = poseFactory.of(51, 131, 95);
         flowerShoot = poseFactory.of(56, 121, 95);
@@ -105,11 +102,11 @@ public class FieldPoses {
         allianceWallStart = poseFactory.of(RobotConstants.Field.WALL + RobotConstants.Field.ROBOT_LENGTH / 2, 36, 0);
 //         gardenLook = poseFactory.of(30, 16, 190);
         redLeftFlowerApproach = poseFactory.of(23,60.8,180);
-        redLeftFlowerIn = poseFactory.of(8.0, 70.4, 180);
+        redLeftFlowerIn = poseFactory.of(0.0, 70.4, 180);
         redLeftFlowerOut = poseFactory.of(12.0, 70.4, 180);
         redLeftFlowerBackout = poseFactory.of(20.3, 60.8, 180);
         redFarFlowerApproach = poseFactory.of(46.5,118.3,90);
-        redFarFlowerIn = poseFactory.of(46.9, 132.6, 90);
+        redFarFlowerIn = poseFactory.of(46.9, 140, 90);
         redFarFlowerOut = poseFactory.of(66.7, 128.6, 90);
     }
 }

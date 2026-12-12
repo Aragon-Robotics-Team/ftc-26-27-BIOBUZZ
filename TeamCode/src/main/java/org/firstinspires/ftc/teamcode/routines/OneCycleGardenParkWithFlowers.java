@@ -43,14 +43,6 @@ public class OneCycleGardenParkWithFlowers extends AutoRoutine {
         return line(poses.gardenBorder, poses.gardenIntake).linear(poses.gardenBorder, poses.gardenIntake);
     }
 
-    private Path gardenIntakeBack() {
-        return line(poses.gardenIntake, poses.gardenIntakeBack).linear(poses.gardenIntake, poses.gardenIntakeBack);
-    }
-
-    private Path gardenIntake2() {
-        return line(poses.gardenIntakeBack, poses.gardenIntake).linear(poses.gardenIntakeBack, poses.gardenIntake);
-    }
-
     private Path adjustBeforePark() {
         return line(poses.gardenIntake, poses.adjustToPark).linear(poses.gardenIntake, poses.adjustToPark);
     }
@@ -121,12 +113,9 @@ public class OneCycleGardenParkWithFlowers extends AutoRoutine {
                 // Tip
                 robot.flipHive(),
 
-                // Garden: drive in twice, backing up between, so the corner ball can roll out for the second try
+                // Garden: drive in once, intaking
                 follow(follower, prepareGardenIntake()),
                 follow(follower, gardenIntake1()).raceWith(waitMs(1500)),
-                waitMs(1000),
-                follow(follower, gardenIntakeBack()),
-                follow(follower, gardenIntake2()).raceWith(waitMs(1500)),
                 waitMs(1000),
                 follow(follower, adjustBeforePark()),
 

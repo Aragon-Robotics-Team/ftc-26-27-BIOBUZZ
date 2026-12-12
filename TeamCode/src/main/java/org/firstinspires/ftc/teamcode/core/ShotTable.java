@@ -3,6 +3,7 @@ package org.firstinspires.ftc.teamcode.core;
 import static org.firstinspires.ftc.teamcode.core.RobotConstants.Launcher.FLYWHEEL_MAX_VELOCITY;
 import static org.firstinspires.ftc.teamcode.core.RobotConstants.Launcher.SHOT_TABLE_EXTRAPOLATE;
 import static org.firstinspires.ftc.teamcode.core.RobotConstants.Launcher.SHOT_TABLE_MERGE;
+import static org.firstinspires.ftc.teamcode.core.RobotConstants.Launcher.SHOT_TABLE_NEAREST;
 
 import com.pedropathing.math.Pose;
 import com.qualcomm.robotcore.util.RobotLog;
@@ -24,8 +25,10 @@ import java.util.Locale;
 
 /**
  * Flywheel speed and hood by distance, measured on the real robot: each entry is a spot where standing shots went
- * through the middle of the opening at that flywheel speed and hood servo position. Values between entries are
- * interpolated in a straight line. Filled by the Shot Table Calibration OpMode.
+ * through the middle of the opening at that flywheel speed and hood servo position. With SHOT_TABLE_NEAREST (the
+ * default) a distance gets the speed and hood of the nearest entry (saves within SHOT_TABLE_MERGE of each other
+ * averaged into one); without it, values between entries are interpolated in a straight line. Filled by the Shot Table
+ * Calibration OpMode.
  *
  * <p>The hood is kept as the servo position, not an angle: HOOD_MIN/MAX_ANGLE are from the design, not measured, so a
  * position stays right if they're changed. Entries saved before the hood was recorded have none (NaN). Once any entry
@@ -110,8 +113,9 @@ public final class ShotTable {
     }
 
     /**
-     * Flywheel ticks/sec for this distance: interpolated between the entries either side, extrapolated from the end
-     * two past either end (one entry: that speed everywhere), capped at FLYWHEEL_MAX_VELOCITY. NaN if empty.
+     * Flywheel ticks/sec for this distance: the nearest entry's (SHOT_TABLE_NEAREST), else interpolated between the
+     * entries either side and extrapolated from the end two past either end (one entry: that speed everywhere), capped
+     * at FLYWHEEL_MAX_VELOCITY. NaN if empty.
      */
     public static double velocityAt(double distance) {
         return velocityAt(entries(), distance);
@@ -122,7 +126,7 @@ public final class ShotTable {
         return hasHood(entries());
     }
 
-    /** Hood servo position for this distance, interpolated like the speed and kept to 0..1. NaN if no entry has one. */
+    /** Hood servo position for this distance, looked up like the speed and kept to 0..1. NaN if no entry has one. */
     public static double hoodAt(double distance) {
         return hoodAt(entries(), distance);
     }
@@ -160,13 +164,21 @@ public final class ShotTable {
     }
 
     /**
-     * Column `column` of the curve at this distance: a straight line between the points either side, the end
-     * segment's line past either end, one point's value everywhere. NaN with no points.
+     * Column `column` of the curve at this distance. With SHOT_TABLE_NEAREST, the nearest point's value (the end
+     * point's past either end). Otherwise a straight line between the points either side, the end segment's line past
+     * either end. One point's value everywhere; NaN with no points.
      */
     private static double interpolate(List<double[]> curve, int column, double distance) {
         int n = curve.size();
         if (n == 0) return Double.NaN;
         if (n == 1) return curve.get(0)[column];
+        if (SHOT_TABLE_NEAREST) {
+            double[] nearest = curve.get(0);
+            for (double[] point : curve) {
+                if (Math.abs(point[0] - distance) < Math.abs(nearest[0] - distance)) nearest = point;
+            }
+            return nearest[column];
+        }
         // The segment that holds this distance, or the end segment past either end
         int i = 1;
         while (i < n - 1 && distance > curve.get(i)[0]) i++;

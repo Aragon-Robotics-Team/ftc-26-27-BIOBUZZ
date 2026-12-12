@@ -20,6 +20,22 @@ public final class TurretServoMap {
         return Math.toRadians((position - zero) * degPerUnit);
     }
 
+    /**
+     * The turret angle limits (radians, {min, max}): [minAngle, maxAngle], narrowed to the angles the servo reaches
+     * between minPosition and maxPosition (either way round, whatever degPerUnit's sign). If the two don't overlap
+     * (a misconfiguration), both are the nearest end of the servo's range.
+     */
+    public static double[] angleLimits(double minAngle, double maxAngle, double minPosition, double maxPosition,
+                                       double zero, double degPerUnit) {
+        double a = angle(minPosition, zero, degPerUnit), b = angle(maxPosition, zero, degPerUnit);
+        double min = Math.max(minAngle, Math.min(a, b)), max = Math.min(maxAngle, Math.max(a, b));
+        if (min > max) {
+            double end = min > Math.max(a, b) ? Math.max(a, b) : Math.min(a, b);
+            min = max = end;
+        }
+        return new double[] {min, max};
+    }
+
     /** What {@link #calibrate} or {@link #fit} found. */
     public static final class Calibration {
         public final double zero, degPerUnit;

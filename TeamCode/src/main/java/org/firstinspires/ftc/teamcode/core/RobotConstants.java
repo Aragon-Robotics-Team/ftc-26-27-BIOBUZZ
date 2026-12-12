@@ -417,8 +417,14 @@ public class RobotConstants {
         // (TURRET_SERVO_ZERO_POSITION / DEG_PER_UNIT) is a few degrees off at the ends of travel, so commanding the stop
         // drove the turret into it: the Axon stalls, stops responding and overheats its wire. Don't move these back
         // toward the stops without checking the encoder reading at the limit (Turret Tuner) stays clear of them.
-        public static double TURRET_MIN_ANGLE = Math.toRadians(-180); // right; hard stop -180°
+        public static double TURRET_MIN_ANGLE = Math.toRadians(-167); // right; hard stop -180°
         public static double TURRET_MAX_ANGLE = Math.toRadians(135);  // left; hard stop +135°
+        // POSITION mode: neither turret servo is sent a position outside these (0..1), the right one's trim included.
+        // They narrow the angle limits above to what the servos can reach (Launcher.getTurretMinAngle / MaxAngle).
+        // Low positions are the right (-180°) side. Dec 11: 0.2 floor on that side; with ZERO 0.495 and 337.6°/unit
+        // that is about -99.6°, tighter than TURRET_MIN_ANGLE. The left side is unlimited (1.0)
+        public static double TURRET_SERVO_MIN_POSITION = 0.2;
+        public static double TURRET_SERVO_MAX_POSITION = 1.0;
         // Turret pivot relative to the robot center (inches, +x forward, +y left): the ring gear's axis (CAD, Oct 26;
         // still centered in the Dec 3 CAD)
         public static double TURRET_OFFSET_X = 0;
@@ -529,6 +535,9 @@ public class RobotConstants {
         // Off Nov 14: the model sets the flywheel speed. On Dec 11: the model's hood was far off, so the table now
         // records the hood too, and sets both (entries with a hood; until there are any, the hood is the model's)
         public static boolean USE_SHOT_TABLE = true;
+        // Dec 11: true = the speed and hood of the calibrated spot nearest this distance, as saved (no in-between
+        // values): the interpolated / extrapolated ones were off. False = a straight line between the spots either side
+        public static boolean SHOT_TABLE_NEAREST = true;
         // How far past the nearest / farthest entry (inches) the table still extrapolates and calls it a shot
         public static double SHOT_TABLE_EXTRAPOLATE = 12;
         // Entries within this many inches of each other are averaged into one point before interpolating, so repeat
@@ -536,6 +545,11 @@ public class RobotConstants {
         public static double SHOT_TABLE_MERGE = 3;
         // Flywheel at-speed window with the table when the model has no margin for this shot (ticks/sec either way)
         public static double SHOT_TABLE_TOLERANCE = 40;
+
+        // Dec 12: Auto's shots went in too high: its hood starts this many degrees off the shot table's (or model's)
+        // angle, like the TeleOp operator's hood nudge (- flatter / lower, + steeper; 1 TeleOp RT/LT press = 1°).
+        // Read when Auto starts. Back to 0 once the table has entries saved at Auto's own launch spots
+        public static double AUTO_HOOD_OFFSET_DEG = -3;
     }
 
     /** Red-side poses in Pedro coordinates (inches). Blue is rotated 180° with Alliance.apply; never write blue poses. */
