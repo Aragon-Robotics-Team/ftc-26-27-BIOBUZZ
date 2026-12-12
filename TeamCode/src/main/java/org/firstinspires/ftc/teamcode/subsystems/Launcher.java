@@ -630,7 +630,15 @@ public class Launcher implements Subsystem {
 
     /** There's a shot, the ball's speed is right, the turret and hood are on target, and it isn't unjamming. */
     public boolean isReady() {
-        return !unjamming && hasShot() && isSpeedOk() && isTurretOnTarget() && isHoodOnTarget();
+        return hasShot() && isAimedAndAtSpeed();
+    }
+
+    /**
+     * Ready apart from {@link #hasShot()}: speed, turret and hood on target, whether or not the shot table (or the
+     * model) covers this distance. Auto fires on this, the way the driver fires in TeleOp.
+     */
+    public boolean isAimedAndAtSpeed() {
+        return !unjamming && isSpeedOk() && isTurretOnTarget() && isHoodOnTarget();
     }
 
     public Status getStatus() {

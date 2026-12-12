@@ -1,6 +1,5 @@
 package org.firstinspires.ftc.teamcode.core;
 
-import static com.pedropathing.ivy.commands.Commands.conditional;
 // import static com.pedropathing.api.Paths.line;
 import static com.pedropathing.ivy.commands.Commands.instant;
 // import static com.pedropathing.ivy.commands.Commands.lazy;
@@ -190,15 +189,16 @@ public class Robot {
     }
 
     /**
-     * For Auto: wait until ready (max 1.5 s so a slow flywheel can't stall), then empty the robot.
-     * Keeps the balls if there's no shot from here.
+     * For Auto: wait until the flywheel, turret and hood are on target (max 2 s so a slow flywheel can't stall), then
+     * empty the robot. Always fires, like the driver's trigger in TeleOp: it doesn't check that the shot table (or the
+     * model) covers this distance, so a table that doesn't reach the auto's launch spots no longer skips its shots.
      */
     public Command shoot() {
         return sequential(
-                waitUntil(launcher::isReady).raceWith(waitMs(2000)),
-                conditional(launcher::hasShot,
-                        sequential(startShooting(), waitMs(AUTO_SHOOT_MS), stopShooting()),
-                        instant(() -> {}))
+                waitUntil(launcher::isAimedAndAtSpeed).raceWith(waitMs(2000)),
+                startShooting(),
+                waitMs(AUTO_SHOOT_MS),
+                stopShooting()
         );
     }
 
