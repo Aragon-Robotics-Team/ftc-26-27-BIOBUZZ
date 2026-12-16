@@ -34,8 +34,8 @@ import java.util.List;
  * when to switch. Tags only face the side of the field where the up cell is, so this confirms and corrects the state
  * once the robot is on the shooting side; it doesn't catch a tip from behind.
  *
- * Off unless enabled (TeleOp enables it; Auto keeps its own flips). If the Limelight isn't in the configuration,
- * everything else still runs and telemetry says so.
+ * Off unless enabled (TeleOp enables it, and Auto while Vision.AUTO_HIVE_DETECTION). If the Limelight isn't in the
+ * configuration, everything else still runs and telemetry says so.
  *
  * Also hands every hive tag it sees to the drivetrain's FusedLocalizer, to correct the pose (fuseInto, when
  * Localization.FUSE_HIVE_TAGS): then the camera runs whether or not the hive state is enabled. Each frame goes in once,
@@ -75,6 +75,10 @@ public class HiveVision implements Subsystem {
     private HiveReader.Frame lastFrame = null;
     private long lastStaleness = -1;
     private int switches = 0;
+    // When a tag on our LEFT / RIGHT cell was last in a frame (System.nanoTime seconds), for secondsSinceSeen
+    private double leftSeenAt = Double.NEGATIVE_INFINITY, rightSeenAt = Double.NEGATIVE_INFINITY;
+    // When a frame last read our LEFT / RIGHT cell as up (our tags agreeing), for secondsSinceReadUp
+    private double leftUpAt = Double.NEGATIVE_INFINITY, rightUpAt = Double.NEGATIVE_INFINITY;
 
     private FusedLocalizer localizer;   // null: tags don't go to the pose
     // Turret angle each loop (a ring of the last TURRET_HISTORY), to look up where it was when a frame was taken
@@ -218,7 +222,14 @@ public class HiveVision implements Subsystem {
                     HiveReader.cellOf(id, MatchState.alliance)));
         }
         lastSeen = seen;
+        for (Seen s : seen) {
+            if (s.cell == Hive.LEFT) leftSeenAt = now();
+            else if (s.cell == Hive.RIGHT) rightSeenAt = now();
+        }
         lastFrame = HiveReader.read(tags, MatchState.alliance, LENS_HEIGHT, TILT, HEIGHT_THRESHOLD);
+
+        if (!lastFrame.conflict && lastFrame.up == Hive.LEFT) leftUpAt = now();
+        else if (!lastFrame.conflict && lastFrame.up == Hive.RIGHT) rightUpAt = now();
 
         Hive next = tracker.onFrame(now(), frameId, lastFrame.up, lastFrame.conflict, MatchState.hive);
         if (next != null) {
@@ -251,6 +262,19 @@ public class HiveVision implements Subsystem {
         if (tags.isEmpty()) return;
         aim.addFrame(taken, poseAt(taken), turretAt(taken), tags.toArray(new AimCorrection.Tag[0]),
                 MatchState.alliance, MatchState.hive);
+    }
+
+    /**
+     * Seconds since a tag on our cell {@code cell} was last in a frame (up or down), infinite if never. A tipped cell's
+     * tags face away, so they stop being seen. Only counts while enabled.
+     */
+    public double secondsSinceSeen(Hive cell) {
+        return now() - (cell == Hive.LEFT ? leftSeenAt : rightSeenAt);
+    }
+
+    /** Seconds since a frame read our cell {@code cell} as up (our tags agreeing), infinite if never. */
+    public double secondsSinceReadUp(Hive cell) {
+        return now() - (cell == Hive.LEFT ? leftUpAt : rightUpAt);
     }
 
     /** Where to aim for a cell: its target moved by what the camera last saw of it (as is with AIM_FROM_TAGS off). */

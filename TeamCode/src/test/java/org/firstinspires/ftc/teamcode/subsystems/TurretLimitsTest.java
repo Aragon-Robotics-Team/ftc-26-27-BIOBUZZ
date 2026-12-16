@@ -54,6 +54,17 @@ public class TurretLimitsTest {
     }
 
     @Test
+    public void withUnevenLimitsItPicksTheLimitNearestAroundTheBack() {
+        double min = Math.toRadians(-177), max = Math.toRadians(132);
+        // 175° (left, near straight back) is 8° from -177° going through 180°, 43° from +132°
+        assertEquals(-177, Math.toDegrees(TurretLimits.target(Math.toRadians(175), 0, false, min, max)), 1e-9);
+        // 140° is only 8° past +132°
+        assertEquals(132, Math.toDegrees(TurretLimits.target(Math.toRadians(140), 0, false, min, max)), 1e-9);
+        // Straight back (180°) is 3° from -177°
+        assertEquals(-177, Math.toDegrees(TurretLimits.target(Math.PI, 0, false, min, max)), 1e-9);
+    }
+
+    @Test
     public void wobblingAtALimitEdgeBarelyMovesIt() {
         assertTargets(new double[] {112.4, 112.5, 112.4, 112.5}, replay(112.4, 112.6, 112.4, 112.6));
     }

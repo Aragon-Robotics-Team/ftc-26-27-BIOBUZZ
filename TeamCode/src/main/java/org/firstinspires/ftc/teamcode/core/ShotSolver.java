@@ -12,29 +12,40 @@ import com.pedropathing.utils.Angle;
 
 /**
  * Finds the shot into a hive cell by simulating the ball's flight: gravity, air drag and lift from backspin (none
- * while LIFT_COEFFICIENT is 0, as for our counter-rollered launcher), launched with the turret pivot's velocity (the ball keeps the robot's motion; the air stays still).
- * The hood is fixed, so the unknowns are exit speed and turret heading:
- * 1. Newton's method adjusts both until the simulated ball crosses the middle of the opening.
- * 2. The speed is then moved to the middle of the range of speeds that still score. With a fixed hood that is the most
- *    reliable arc: it leaves the most room for flywheel error either way.
- *
- * Solved every loop from the last answer, so it usually takes one Newton step. Not thread-safe; one per Launcher.
+ * while LIFT_COEFFICIENT is 0, as for our counter-rollered launcher), launched with the turret pivot's velocity (the
+ * ball keeps the robot's motion; the air stays still). The hood sets the launch angle, and moves where the ball leaves
+ * (it leaves where the hood ends, partway round the flywheel). Two solves:
+ * <ul>
+ * <li>{@link #solve}, the plan: the hood at the planned angle for the distance ({@link #planHoodAngle}), unknowns exit
+ *     speed and turret heading. Newton's method puts the simulated ball through the middle of the opening, then the
+ *     speed is moved to the middle of the range of speeds that still score (the most room for flywheel error). The
+ *     flywheel's target speed comes from this.</li>
+ * <li>{@link #solveHood}: the exit speed is given (from the flywheel's measured speed), unknowns hood angle and turret
+ *     heading, then the hood angle is moved to the middle of the range that scores. This is the hood compensation:
+ *     the hood follows the flywheel's real speed and the robot's motion, which the flywheel can't do quickly.</li>
+ * </ul>
+ * Each is solved every loop from its last answer, so it usually takes one Newton step. Not thread-safe; one per
+ * Launcher.
  */
 public class ShotSolver {
     /** A solved shot. Angles in radians, distances in inches, speeds in inches/sec. */
     public static class Shot {
-        /** False if no exit speed within the flywheel's range gets the ball in from here. */
+        /** False if no exit speed within the flywheel's range (or, for a hood solve, no hood angle) gets it in from here. */
         public final boolean feasible;
         /** Ball speed out of the launcher. */
         public final double exitSpeed;
         /** Flywheel ticks/sec for exitSpeed, before the operator's nudge. */
         public final double flywheelVelocity;
+        /** Launch angle above horizontal: where the hood goes. */
+        public final double hoodAngle;
         /** Robot-relative turret angle. */
         public final double turretAngle;
         /** How fast turretAngle is changing as the robot moves (radians/sec), for the turret feedforward. */
         public final double turretRate;
-        /** Exit speed can be off by this much either way and still score. */
+        /** Exit speed can be off by this much either way (at this hood angle) and still score. */
         public final double speedTolerance;
+        /** Hood angle can be off by this much either way (at this exit speed) and still score. */
+        public final double hoodTolerance;
         /** Turret angle can be off by this much either way and still score. */
         public final double angleTolerance;
         /** Seconds from launch to the opening. */
@@ -44,14 +55,17 @@ public class ShotSolver {
         /** Horizontal distance from the turret pivot to the center of the opening. */
         public final double distance;
 
-        Shot(boolean feasible, double exitSpeed, double turretAngle, double turretRate, double speedTolerance,
-             double angleTolerance, double timeOfFlight, double leadAngle, double distance) {
+        Shot(boolean feasible, double exitSpeed, double hoodAngle, double turretAngle, double turretRate,
+             double speedTolerance, double hoodTolerance, double angleTolerance, double timeOfFlight, double leadAngle,
+             double distance) {
             this.feasible = feasible;
             this.exitSpeed = exitSpeed;
             this.flywheelVelocity = Math.min(exitSpeed * FLYWHEEL_TICKS_PER_EXIT_SPEED, FLYWHEEL_MAX_VELOCITY);
+            this.hoodAngle = hoodAngle;
             this.turretAngle = turretAngle;
             this.turretRate = turretRate;
             this.speedTolerance = speedTolerance;
+            this.hoodTolerance = hoodTolerance;
             this.angleTolerance = angleTolerance;
             this.timeOfFlight = timeOfFlight;
             this.leadAngle = leadAngle;
@@ -65,11 +79,13 @@ public class ShotSolver {
     private static final double MAX_FLIGHT = 2.0;     // s
     private static final double SPEED_PROBE = 0.5;    // in/s, for the Newton derivatives
     private static final double YAW_PROBE = 0.002;    // rad
+    private static final double HOOD_PROBE = 0.002;   // rad
     private static final double CONVERGED = 0.05;     // in from the middle of the opening
     private static final int MAX_ITERATIONS = 8;
+    private static final int MAX_PLAN_STEPS = 3;      // steeper retries for a close shot
 
     // ---- The scene for the current solve, set by setUp() ----
-    private double pivotX, pivotY;          // launch point (field inches)
+    private double pivotX, pivotY;          // turret axis (field inches)
     private double ballVx, ballVy;          // velocity the ball inherits from the robot
     private double centerX, centerY;        // center of the opening (at HIVE_OPENING_CENTER_Z)
     private double normalX, normalY, normalZ; // opening's face normal, pointing out toward the robot
@@ -82,14 +98,39 @@ public class ShotSolver {
     private double spinX, spinY;            // backspin axis of the current flight
     private double ax, ay, az;              // accel() output
 
-    // ---- Warm start and per-loop cache ----
+    // ---- Warm starts and the plan's per-loop cache ----
     private double lastSpeed = Double.NaN;
     private double lastYaw;
+    private double lastHood = Double.NaN;   // solveHood's last hood angle and heading
+    private double lastHoodYaw;
     private final double[] cacheKey = new double[9];
     private Shot cached = null;
 
+    /** The hood angle the flywheel's speed is planned for at this distance (inches, turret to the opening). */
+    public static double planHoodAngle(double distance) {
+        double span = HOOD_PLAN_FAR_DISTANCE - HOOD_PLAN_NEAR_DISTANCE;
+        double f = span == 0 ? 0 : (distance - HOOD_PLAN_NEAR_DISTANCE) / span;
+        double angle = HOOD_PLAN_NEAR_ANGLE + f * (HOOD_PLAN_FAR_ANGLE - HOOD_PLAN_NEAR_ANGLE);
+        return clampHood(angle);
+    }
+
+    public static double clampHood(double angle) {
+        return Math.max(HOOD_MIN_ANGLE, Math.min(HOOD_MAX_ANGLE, angle));
+    }
+
+    /** Inches from the turret axis (along the shot) to where the ball leaves, for a launch angle. Can be negative. */
+    public static double exitAhead(double hoodAngle) {
+        return HOOD_AXLE_AHEAD - BALL_PATH_RADIUS * Math.sin(hoodAngle);
+    }
+
+    /** Inches above the tiles where the ball leaves, for a launch angle. */
+    public static double exitHeight(double hoodAngle) {
+        return HOOD_AXLE_HEIGHT + BALL_PATH_RADIUS * Math.cos(hoodAngle);
+    }
+
     /**
-     * Solve for a shot at a hive cell.
+     * The plan: exit speed and turret heading for a shot at a hive cell with the hood at the planned angle for the
+     * distance (steeper, if that has no shot from close in).
      *
      * @param robotVelocity field-relative (inches/sec and radians/sec), as {@code Follower.velocity()} gives it
      * @param target        center of the cell's opening, with its heading pointing out of the opening
@@ -105,33 +146,41 @@ public class ShotSolver {
     }
 
     private Shot solveUncached(Pose robotPose, Velocity robotVelocity, Pose target) {
-        // Aim from where the robot will be once this loop's commands take effect
-        Pose pose = new Pose(
-                robotPose.x() + robotVelocity.vx * AIM_LOOKAHEAD,
-                robotPose.y() + robotVelocity.vy * AIM_LOOKAHEAD,
-                robotPose.heading() + robotVelocity.omega * AIM_LOOKAHEAD);
+        Pose pose = lookAhead(robotPose, robotVelocity);
         setUp(pose, robotVelocity, target);
+        double distance = Math.max(Math.hypot(centerX - pivotX, centerY - pivotY), 1);
 
-        double dx = centerX - pivotX;
-        double dy = centerY - pivotY;
-        double distance = Math.max(Math.hypot(dx, dy), 1);
-        double directYaw = Math.atan2(dy, dx);
+        double hood = planHoodAngle(distance);
+        Shot shot = solveAtHood(pose, robotVelocity, hood, distance);
+        // Too close for the planned angle (the ball can't get up to the opening): a few steeper tries
+        for (int i = 0; i < MAX_PLAN_STEPS && !shot.feasible && distance < HOOD_PLAN_NEAR_DISTANCE; i++) {
+            hood += HOOD_PLAN_STEP;
+            if (hood > HOOD_MAX_ANGLE + 1e-9) break;
+            lastSpeed = Double.NaN;
+            Shot steeper = solveAtHood(pose, robotVelocity, hood, distance);
+            if (steeper.feasible) shot = steeper;
+        }
+        return shot;
+    }
 
-        double speed = Double.isNaN(lastSpeed) ? firstGuess(distance) : lastSpeed;
+    /** The plan at a fixed hood angle: exit speed and heading by Newton, then the speed centered in its window. */
+    private Shot solveAtHood(Pose pose, Velocity robotVelocity, double hood, double distance) {
+        double directYaw = Math.atan2(centerY - pivotY, centerX - pivotX);
+        double speed = Double.isNaN(lastSpeed) ? firstGuess(distance, hood) : lastSpeed;
         double yaw = Double.isNaN(lastSpeed) ? directYaw : lastYaw;
 
         // 1. Newton: hit the middle of the opening. dUp/dSpeed and dSide/dYaw are kept for the tolerances.
         boolean converged = false;
         double upPerSpeed = 0, sidePerYaw = 0;
         for (int i = 0; i < MAX_ITERATIONS && !converged; i++) {
-            if (!fly(speed, yaw)) {
+            if (!fly(speed, yaw, hood)) {
                 speed *= 1.1; // fell short of the opening's plane: go faster
                 continue;
             }
             double up = hitUp, side = hitSide;
-            if (!fly(speed + SPEED_PROBE, yaw)) break;
+            if (!fly(speed + SPEED_PROBE, yaw, hood)) break;
             double upDv = (hitUp - up) / SPEED_PROBE, sideDv = (hitSide - side) / SPEED_PROBE;
-            if (!fly(speed, yaw + YAW_PROBE)) break;
+            if (!fly(speed, yaw + YAW_PROBE, hood)) break;
             double upDyaw = (hitUp - up) / YAW_PROBE, sideDyaw = (hitSide - side) / YAW_PROBE;
             upPerSpeed = upDv;
             sidePerYaw = sideDyaw;
@@ -153,33 +202,137 @@ public class ShotSolver {
         if (!converged || speed > maxSpeed || upPerSpeed <= 0) {
             lastSpeed = Double.NaN; // start fresh next loop
             // Keep the turret on the target and the flywheel near a sensible speed, ready for when a shot opens up
-            double guess = Double.isNaN(speed) || speed <= 0 ? firstGuess(distance) : speed;
-            return new Shot(false, Math.min(guess, maxSpeed), Angle.normalizeSigned(directYaw - pose.heading()),
-                    turretRate(directYaw, distance, robotVelocity.omega), 0, 0, 0, 0, distance);
+            double guess = Double.isNaN(speed) || speed <= 0 ? firstGuess(distance, hood) : speed;
+            return infeasible(Math.min(guess, maxSpeed), hood, directYaw, pose, distance, robotVelocity);
         }
 
         // 2. Most reliable speed: the middle of the range that scores, at this heading
-        double halfHeight = HIVE_OPENING_HEIGHT / 2 - BALL_DIAMETER / 2 - SCORING_MARGIN;
-        double halfWidth = HIVE_OPENING_WIDTH / 2 - BALL_DIAMETER / 2 - SCORING_MARGIN;
-        double low = speedForUp(-halfHeight, speed, yaw, upPerSpeed);
-        double high = speedForUp(halfHeight, speed, yaw, upPerSpeed);
+        double halfHeight = halfHeight();
+        double low = speedForUp(-halfHeight, speed, yaw, hood, upPerSpeed);
+        double high = speedForUp(halfHeight, speed, yaw, hood, upPerSpeed);
         double best = (low + high) / 2;
         double speedTolerance = (high - low) / 2;
 
         // Re-center sideways at the new speed (it moves a little when the robot is moving across)
-        if (fly(best, yaw) && Math.abs(sidePerYaw) > 1e-6) yaw -= hitSide / sidePerYaw;
-        if (!fly(best, yaw) || best > maxSpeed) {
+        if (fly(best, yaw, hood) && Math.abs(sidePerYaw) > 1e-6) yaw -= hitSide / sidePerYaw;
+        if (!fly(best, yaw, hood) || best > maxSpeed) {
             lastSpeed = Double.NaN;
-            return new Shot(false, Math.min(speed, maxSpeed), Angle.normalizeSigned(yaw - pose.heading()),
-                    turretRate(yaw, distance, robotVelocity.omega), 0, 0, 0, 0, distance);
+            return infeasible(Math.min(speed, maxSpeed), hood, yaw, pose, distance, robotVelocity);
         }
+        double time = hitTime, up = hitUp;
+        // How far the hood can be off at this speed: from dUp/dHood
+        double hoodTolerance = fly(best, yaw, hood + HOOD_PROBE)
+                ? toleranceFrom(halfHeight, (hitUp - up) / HOOD_PROBE) : 0;
 
         lastSpeed = speed; // warm start from the center-hit solution, which is what Newton solves for
         lastYaw = yaw;
-        return new Shot(true, best, Angle.normalizeSigned(yaw - pose.heading()),
-                turretRate(yaw, distance, robotVelocity.omega), speedTolerance,
-                Math.abs(sidePerYaw) > 1e-6 ? halfWidth / Math.abs(sidePerYaw) : 0,
-                hitTime, Angle.normalizeSigned(yaw - directYaw), distance);
+        return new Shot(true, best, hood, Angle.normalizeSigned(yaw - pose.heading()),
+                turretRate(yaw, distance, robotVelocity.omega), speedTolerance, hoodTolerance,
+                toleranceFrom(halfWidth(), sidePerYaw), time, Angle.normalizeSigned(yaw - directYaw), distance);
+    }
+
+    /**
+     * Hood compensation: the hood angle and turret heading that put a ball leaving at this speed through the middle of
+     * the opening, the hood centered in the range of angles that score. Not feasible (hood angle clamped to its range)
+     * when no hood angle in HOOD_MIN_ANGLE..HOOD_MAX_ANGLE gets it in at this speed.
+     *
+     * @param exitSpeed  ball speed out of the launcher (inches/sec), e.g. from the flywheel's measured speed
+     * @param startHood  hood angle to start from when there's no last answer, e.g. the plan's
+     */
+    public Shot solveHood(Pose robotPose, Velocity robotVelocity, Pose target, double exitSpeed, double startHood) {
+        Pose pose = lookAhead(robotPose, robotVelocity);
+        setUp(pose, robotVelocity, target);
+        double distance = Math.max(Math.hypot(centerX - pivotX, centerY - pivotY), 1);
+        double directYaw = Math.atan2(centerY - pivotY, centerX - pivotX);
+        if (!(exitSpeed > 0)) {
+            lastHood = Double.NaN;
+            return infeasible(0, clampHood(startHood), directYaw, pose, distance, robotVelocity);
+        }
+
+        double hood = Double.isNaN(lastHood) ? clampHood(startHood) : lastHood;
+        double yaw = Double.isNaN(lastHood) ? directYaw : lastHoodYaw;
+
+        // 1. Newton on hood angle and heading
+        boolean converged = false;
+        double upPerHood = 0, sidePerYaw = 0;
+        for (int i = 0; i < MAX_ITERATIONS && !converged; i++) {
+            if (!fly(exitSpeed, yaw, hood)) {
+                hood += 0.05; // fell short of (or under) the opening: steeper
+                if (hood > HOOD_MAX_ANGLE + 0.2) break;
+                continue;
+            }
+            double up = hitUp, side = hitSide;
+            if (!fly(exitSpeed, yaw, hood + HOOD_PROBE)) break;
+            double upDh = (hitUp - up) / HOOD_PROBE, sideDh = (hitSide - side) / HOOD_PROBE;
+            if (!fly(exitSpeed, yaw + YAW_PROBE, hood)) break;
+            double upDyaw = (hitUp - up) / YAW_PROBE, sideDyaw = (hitSide - side) / YAW_PROBE;
+            upPerHood = upDh;
+            sidePerYaw = sideDyaw;
+
+            if (Math.abs(up) < CONVERGED && Math.abs(side) < CONVERGED) {
+                converged = true;
+                break;
+            }
+            double det = upDh * sideDyaw - upDyaw * sideDh;
+            if (Math.abs(det) < 1e-9) break;
+            hood -= clamp((sideDyaw * up - upDyaw * side) / det, 0.1);
+            yaw -= clamp((upDh * side - sideDh * up) / det, 0.3);
+            // Let it wander a little past the range, to find out how far past it the answer is
+            hood = Math.max(HOOD_MIN_ANGLE - 0.2, Math.min(HOOD_MAX_ANGLE + 0.2, hood));
+        }
+        // A hood angle with no effect on the height (the top of the arc) can't be steered
+        if (!converged || Math.abs(upPerHood) < 1e-3) {
+            lastHood = Double.NaN;
+            return infeasible(exitSpeed, clampHood(hood), converged ? yaw : directYaw, pose, distance, robotVelocity);
+        }
+
+        // 2. Most reliable hood angle: the middle of the range that scores
+        double halfHeight = halfHeight();
+        double low = hoodForUp(-halfHeight, exitSpeed, yaw, hood, upPerHood);
+        double high = hoodForUp(halfHeight, exitSpeed, yaw, hood, upPerHood);
+        double best = (low + high) / 2;
+        double hoodTolerance = Math.abs(high - low) / 2;
+
+        if (fly(exitSpeed, yaw, best) && Math.abs(sidePerYaw) > 1e-6) yaw -= hitSide / sidePerYaw;
+        boolean inRange = best >= HOOD_MIN_ANGLE - 1e-9 && best <= HOOD_MAX_ANGLE + 1e-9;
+        if (!inRange || !fly(exitSpeed, yaw, best)) {
+            lastHood = Double.NaN;
+            return infeasible(exitSpeed, clampHood(best), yaw, pose, distance, robotVelocity);
+        }
+        double time = hitTime, up = hitUp;
+        double speedTolerance = fly(exitSpeed + SPEED_PROBE, yaw, best)
+                ? toleranceFrom(halfHeight, (hitUp - up) / SPEED_PROBE) : 0;
+
+        lastHood = hood;
+        lastHoodYaw = yaw;
+        return new Shot(true, exitSpeed, best, Angle.normalizeSigned(yaw - pose.heading()),
+                turretRate(yaw, distance, robotVelocity.omega), speedTolerance, hoodTolerance,
+                toleranceFrom(halfWidth(), sidePerYaw), time, Angle.normalizeSigned(yaw - directYaw), distance);
+    }
+
+    private Shot infeasible(double speed, double hood, double yaw, Pose pose, double distance, Velocity velocity) {
+        return new Shot(false, speed, hood, Angle.normalizeSigned(yaw - pose.heading()),
+                turretRate(yaw, distance, velocity.omega), 0, 0, 0, 0, 0, distance);
+    }
+
+    /** Aim from where the robot will be once this loop's commands take effect. */
+    private static Pose lookAhead(Pose robotPose, Velocity robotVelocity) {
+        return new Pose(
+                robotPose.x() + robotVelocity.vx * AIM_LOOKAHEAD,
+                robotPose.y() + robotVelocity.vy * AIM_LOOKAHEAD,
+                robotPose.heading() + robotVelocity.omega * AIM_LOOKAHEAD);
+    }
+
+    private static double halfHeight() {
+        return HIVE_OPENING_HEIGHT / 2 - BALL_DIAMETER / 2 - SCORING_MARGIN;
+    }
+
+    private static double halfWidth() {
+        return HIVE_OPENING_WIDTH / 2 - BALL_DIAMETER / 2 - SCORING_MARGIN;
+    }
+
+    private static double toleranceFrom(double half, double perUnit) {
+        return Math.abs(perUnit) > 1e-6 ? half / Math.abs(perUnit) : 0;
     }
 
     /** Turret pivot in field coordinates. */
@@ -222,23 +375,36 @@ public class ShotSolver {
         k = 0.5 * AIR_DENSITY * Math.PI * radius * radius / BALL_MASS * METERS_PER_INCH;
     }
 
-    /** Vacuum speed for the fixed hood to reach the opening's center from a standstill. */
-    private double firstGuess(double distance) {
-        double rise = HIVE_OPENING_CENTER_Z - EXIT_HEIGHT;
-        double cos = Math.cos(HOOD_ANGLE);
-        double denominator = 2 * cos * cos * (distance * Math.tan(HOOD_ANGLE) - rise);
-        if (denominator <= 0) return FLYWHEEL_MAX_VELOCITY / FLYWHEEL_TICKS_PER_EXIT_SPEED * 0.8;
-        return Math.sqrt(GRAVITY * distance * distance / denominator);
+    /** Vacuum speed for this hood angle to reach the opening's center from a standstill. */
+    private double firstGuess(double distance, double hood) {
+        double rise = HIVE_OPENING_CENTER_Z - exitHeight(hood);
+        double run = distance - exitAhead(hood);
+        double cos = Math.cos(hood);
+        double denominator = 2 * cos * cos * (run * Math.tan(hood) - rise);
+        if (denominator <= 0 || run <= 0) return FLYWHEEL_MAX_VELOCITY / FLYWHEEL_TICKS_PER_EXIT_SPEED * 0.8;
+        return Math.sqrt(GRAVITY * run * run / denominator);
     }
 
     /** Speed at which the ball crosses the face `up` inches from its center, by secant from a nearby solution. */
-    private double speedForUp(double up, double speed, double yaw, double upPerSpeed) {
+    private double speedForUp(double up, double speed, double yaw, double hood, double upPerSpeed) {
         double estimate = speed + up / upPerSpeed;
         for (int i = 0; i < 3; i++) {
-            if (!fly(estimate, yaw)) break;
+            if (!fly(estimate, yaw, hood)) break;
             double error = hitUp - up;
             if (Math.abs(error) < CONVERGED) break;
             estimate -= error / upPerSpeed;
+        }
+        return estimate;
+    }
+
+    /** Hood angle at which the ball crosses the face `up` inches from its center, by secant from a nearby solution. */
+    private double hoodForUp(double up, double speed, double yaw, double hood, double upPerHood) {
+        double estimate = hood + up / upPerHood;
+        for (int i = 0; i < 3; i++) {
+            if (!fly(speed, yaw, estimate)) break;
+            double error = hitUp - up;
+            if (Math.abs(error) < CONVERGED) break;
+            estimate -= error / upPerHood;
         }
         return estimate;
     }
@@ -249,14 +415,16 @@ public class ShotSolver {
     }
 
     /**
-     * Fly a ball launched at this speed and field heading. Returns false if it never crosses the opening's plane
-     * heading inward; otherwise hitUp / hitSide say where it crossed (inches from the center) and hitTime when.
+     * Fly a ball launched at this speed, field heading and launch angle. Returns false if it never crosses the
+     * opening's plane heading inward; otherwise hitUp / hitSide say where it crossed (inches from the center) and
+     * hitTime when.
      */
-    private boolean fly(double speed, double yaw) {
+    private boolean fly(double speed, double yaw, double hood) {
         double cosYaw = Math.cos(yaw), sinYaw = Math.sin(yaw);
-        double horizontal = speed * Math.cos(HOOD_ANGLE);
-        double x = pivotX + EXIT_RADIUS * cosYaw, y = pivotY + EXIT_RADIUS * sinYaw, z = EXIT_HEIGHT;
-        double vx = horizontal * cosYaw + ballVx, vy = horizontal * sinYaw + ballVy, vz = speed * Math.sin(HOOD_ANGLE);
+        double horizontal = speed * Math.cos(hood);
+        double ahead = exitAhead(hood);
+        double x = pivotX + ahead * cosYaw, y = pivotY + ahead * sinYaw, z = exitHeight(hood);
+        double vx = horizontal * cosYaw + ballVx, vy = horizontal * sinYaw + ballVy, vz = speed * Math.sin(hood);
         // Backspin: horizontal axis across the barrel, so the lift starts out straight up
         spinX = sinYaw;
         spinY = -cosYaw;

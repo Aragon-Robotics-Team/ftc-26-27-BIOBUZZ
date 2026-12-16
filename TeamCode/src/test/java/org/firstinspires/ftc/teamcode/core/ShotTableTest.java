@@ -6,6 +6,8 @@ import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
+import org.junit.After;
+import org.junit.Before;
 import org.junit.Test;
 
 import java.util.ArrayList;
@@ -13,6 +15,20 @@ import java.util.Arrays;
 import java.util.List;
 
 public class ShotTableTest {
+    private boolean savedNearest;
+
+    // Most of these check the interpolation; the nearest-entry lookup (the robot's default) has its own tests
+    @Before
+    public void interpolate() {
+        savedNearest = RobotConstants.Launcher.SHOT_TABLE_NEAREST;
+        RobotConstants.Launcher.SHOT_TABLE_NEAREST = false;
+    }
+
+    @After
+    public void restoreNearest() {
+        RobotConstants.Launcher.SHOT_TABLE_NEAREST = savedNearest;
+    }
+
     private static List<ShotTable.Entry> table(double[]... rows) {
         List<ShotTable.Entry> table = new ArrayList<>();
         for (double[] row : rows) ShotTable.addTo(table, new ShotTable.Entry(row[0], row[1]));
@@ -21,11 +37,17 @@ public class ShotTableTest {
 
     @Test
     public void interpolatesBetweenEntries() {
-        List<ShotTable.Entry> t = table(new double[] {60, 1500}, new double[] {40, 1300}, new double[] {80, 1800});
-        assertEquals(1300, ShotTable.velocityAt(t, 40), 1e-9);
-        assertEquals(1400, ShotTable.velocityAt(t, 50), 1e-9);
-        assertEquals(1650, ShotTable.velocityAt(t, 70), 1e-9);
-        assertEquals(1800, ShotTable.velocityAt(t, 80), 1e-9);
+        double savedMax = RobotConstants.Launcher.FLYWHEEL_MAX_VELOCITY;
+        try {
+            RobotConstants.Launcher.FLYWHEEL_MAX_VELOCITY = 2000;
+            List<ShotTable.Entry> t = table(new double[] {60, 1500}, new double[] {40, 1300}, new double[] {80, 1800});
+            assertEquals(1300, ShotTable.velocityAt(t, 40), 1e-9);
+            assertEquals(1400, ShotTable.velocityAt(t, 50), 1e-9);
+            assertEquals(1650, ShotTable.velocityAt(t, 70), 1e-9);
+            assertEquals(1800, ShotTable.velocityAt(t, 80), 1e-9);
+        } finally {
+            RobotConstants.Launcher.FLYWHEEL_MAX_VELOCITY = savedMax;
+        }
     }
 
     @Test
@@ -106,5 +128,82 @@ public class ShotTableTest {
         assertEquals(e.heading, back.heading, 1e-3);
         assertEquals("LEFT", back.hive);
         assertNull(ShotTable.parse("distance_in,velocity_ticks_per_s,x,y,heading_deg,alliance,hive"));
+    }
+
+    @Test
+    public void hoodRoundTripsAndOldLinesHaveNone() {
+        ShotTable.Entry e = new ShotTable.Entry(52.3, 1450, 0.4375, 10, 20, Math.toRadians(30), "RED", "LEFT");
+        ShotTable.Entry back = ShotTable.parse(ShotTable.format(e));
+        assertNotNull(back);
+        assertEquals(0.4375, back.hood, 1e-4);
+        assertEquals(1450, back.velocity, 1e-9);
+
+        ShotTable.Entry old = ShotTable.parse("29.74,820.0,73.08,28.83,119.9,RED,RIGHT");
+        assertNotNull(old);
+        assertFalse(old.hasHood());
+        ShotTable.Entry none = ShotTable.parse(ShotTable.format(old));
+        assertNotNull(none);
+        assertFalse(none.hasHood());
+    }
+
+    @Test
+    public void interpolatesTheHoodLikeTheSpeed() {
+        List<ShotTable.Entry> t = new ArrayList<>();
+        ShotTable.addTo(t, new ShotTable.Entry(40, 1300, 0.30));
+        ShotTable.addTo(t, new ShotTable.Entry(60, 1500, 0.50));
+        assertEquals(0.40, ShotTable.hoodAt(t, 50), 1e-9);
+        assertEquals(0.25, ShotTable.hoodAt(t, 35), 1e-9);
+        assertEquals(1.0, ShotTable.hoodAt(t, 200), 1e-9); // kept to the servo's 0..1
+        assertTrue(Double.isNaN(ShotTable.hoodAt(table(new double[] {50, 1400}), 50)));
+    }
+
+    @Test
+    public void entriesWithoutAHoodAreDroppedOnceAnyHasOne() {
+        List<ShotTable.Entry> t = table(new double[] {40, 900}, new double[] {80, 900});
+        assertEquals(900, ShotTable.velocityAt(t, 60), 1e-9);
+        ShotTable.addTo(t, new ShotTable.Entry(50, 1400, 0.4));
+        ShotTable.addTo(t, new ShotTable.Entry(70, 1600, 0.6));
+        // Only the two with a hood: the old 900s at 40 and 80 no longer pull the speed down
+        assertEquals(1500, ShotTable.velocityAt(t, 60), 1e-9);
+        assertEquals(0.5, ShotTable.hoodAt(t, 60), 1e-9);
+        assertEquals(2, ShotTable.curve(t).size());
+        // Coverage is the hood entries' range too
+        double extra = RobotConstants.Launcher.SHOT_TABLE_EXTRAPOLATE;
+        assertFalse(ShotTable.covers(t, 50 - extra - 0.1));
+    }
+
+    @Test
+    public void nearestTakesTheClosestEntrysSpeedAndHood() {
+        RobotConstants.Launcher.SHOT_TABLE_NEAREST = true;
+        List<ShotTable.Entry> t = new ArrayList<>();
+        ShotTable.addTo(t, new ShotTable.Entry(30, 800, 0.30));
+        ShotTable.addTo(t, new ShotTable.Entry(45, 850, 0.45));
+        ShotTable.addTo(t, new ShotTable.Entry(60, 900, 0.60));
+        assertEquals(800, ShotTable.velocityAt(t, 36), 1e-9);
+        assertEquals(0.30, ShotTable.hoodAt(t, 36), 1e-9);
+        assertEquals(850, ShotTable.velocityAt(t, 40), 1e-9);
+        assertEquals(0.45, ShotTable.hoodAt(t, 40), 1e-9);
+        assertEquals(900, ShotTable.velocityAt(t, 55), 1e-9);
+        // Past either end: the end entry's values, not a line extended out
+        assertEquals(800, ShotTable.velocityAt(t, 20), 1e-9);
+        assertEquals(0.60, ShotTable.hoodAt(t, 70), 1e-9);
+    }
+
+    @Test
+    public void nearestUsesTheAverageOfSavesAtAboutTheSameDistance() {
+        RobotConstants.Launcher.SHOT_TABLE_NEAREST = true;
+        double savedMerge = RobotConstants.Launcher.SHOT_TABLE_MERGE;
+        try {
+            RobotConstants.Launcher.SHOT_TABLE_MERGE = 3;
+            List<ShotTable.Entry> t = new ArrayList<>();
+            ShotTable.addTo(t, new ShotTable.Entry(32.48, 780, 0.40));
+            ShotTable.addTo(t, new ShotTable.Entry(32.53, 868, 0.50));
+            ShotTable.addTo(t, new ShotTable.Entry(49.69, 890, 0.60));
+            assertEquals(824, ShotTable.velocityAt(t, 33), 1e-9);
+            assertEquals(0.45, ShotTable.hoodAt(t, 33), 1e-9);
+            assertEquals(890, ShotTable.velocityAt(t, 45), 1e-9);
+        } finally {
+            RobotConstants.Launcher.SHOT_TABLE_MERGE = savedMerge;
+        }
     }
 }

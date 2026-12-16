@@ -15,8 +15,9 @@ import org.firstinspires.ftc.robotcore.external.Telemetry;
  * goBILDA RGB Indicator Light (PWM). Shows whether a shot right now would go in the hive:
  * blue = flywheel off, green = ready to shoot (there's a shot, flywheel at speed, turret on target),
  * red = spinning up or aiming, off = no shot from here.
- * orange (over all of those) = the turret is held at a soft limit (±112.5°), so turn the robot.
+ * orange (over all of those) = the turret is held at a soft limit, so turn the robot.
  * flash() shows white briefly to confirm a button press.
+ * Optional: with no "led" in the robot configuration, it does nothing.
  */
 public class Led implements Subsystem {
     // Servo positions from goBILDA's chart (default 600-2400 us servo range). Colors blend in between.
@@ -27,13 +28,13 @@ public class Led implements Subsystem {
     private static final double BLUE = 0.611;
     private static final double WHITE = 1.0;
 
-    private final Servo light;
+    private final Servo light; // null when the light isn't in the configuration
     private final Launcher launcher;
     private final ElapsedTime flashTimer = new ElapsedTime();
     private boolean flashing = false;
 
     public Led(HardwareMap hardwareMap, Launcher launcher) {
-        light = hardwareMap.get(Servo.class, SERVO_NAME);
+        light = hardwareMap.tryGet(Servo.class, SERVO_NAME);
         this.launcher = launcher;
     }
 
@@ -50,7 +51,7 @@ public class Led implements Subsystem {
     @Override
     public void update() {
         if (flashing && flashTimer.milliseconds() > FLASH_MS) flashing = false;
-        light.setPosition(color());
+        if (light != null) light.setPosition(color());
     }
 
     private double color() {
@@ -67,11 +68,12 @@ public class Led implements Subsystem {
 
     @Override
     public void stop() {
-        light.setPosition(OFF);
+        if (light != null) light.setPosition(OFF);
     }
 
     @Override
     public void telemetry(Telemetry telemetry) {
-        telemetry.addData("LED position", "%.3f", light.getPosition());
+        if (light == null) telemetry.addData("LED", "not in the configuration");
+        else telemetry.addData("LED position", "%.3f", light.getPosition());
     }
 }

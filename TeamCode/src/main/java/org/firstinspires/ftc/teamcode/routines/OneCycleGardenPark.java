@@ -63,7 +63,7 @@ public class OneCycleGardenPark extends AutoRoutine {
                 robot.intake.intake(),
                 follow(follower, startToLaunch()),
                 waitMs(2000),
-                robot.shoot(),
+                robot.shootPreloads(),
                 // Tip
                 robot.flipHive(),
 
@@ -71,6 +71,7 @@ public class OneCycleGardenPark extends AutoRoutine {
                 follow(follower, prepareGardenIntake()),
                 follow(follower, gardenIntake1()).raceWith(waitMs(1500)),
                 waitMs(1000),
+                // Back up and push in again, so a ball left in the corner gets a second try
                 follow(follower, gardenIntakeBack()),
                 follow(follower, gardenIntake2()).raceWith(waitMs(1500)),
                 waitMs(1000),

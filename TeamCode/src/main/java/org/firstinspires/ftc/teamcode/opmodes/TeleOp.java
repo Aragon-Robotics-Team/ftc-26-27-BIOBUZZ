@@ -6,6 +6,7 @@ import static org.firstinspires.ftc.teamcode.core.RobotConstants.Drive.TURN_MODE
 import static org.firstinspires.ftc.teamcode.core.RobotConstants.Field.RED_LEFT_CORNER;
 import static org.firstinspires.ftc.teamcode.core.RobotConstants.Field.RED_RIGHT_CORNER;
 import static org.firstinspires.ftc.teamcode.core.RobotConstants.Launcher.SHOOT_ON_THE_MOVE;
+import static org.firstinspires.ftc.teamcode.core.RobotConstants.Launcher.VELOCITY_NUDGE_BIG;
 import static org.firstinspires.ftc.teamcode.core.RobotConstants.Vision.HOLD_TO_LOCK_S;
 import static org.firstinspires.ftc.teamcode.core.RobotConstants.Vision.LOCK_RUMBLE_MS;
 import static org.firstinspires.ftc.teamcode.util.Html.*;
@@ -48,9 +49,14 @@ import org.firstinspires.ftc.teamcode.util.PanelsDisplay;
  *   R1              flywheel on          L1      flywheel off
  *   hold R2         open the gate and feed the shooter
  *   square          toggle matchloader up / down
+ *   circle          pulse: gate held open and intake out for Intake.PULSE_MS (0.1 s), then intake on and left on
  * Gamepad 2 (operator):
  *   square / circle during init: blue / red alliance (until pressed, the alliance Auto ran as)
- *   dpad left/right nudge turret         dpad up/down  nudge flywheel speed
+ *   dpad left/right nudge turret         dpad up/down  nudge flywheel speed ±VELOCITY_NUDGE
+ *   RB / LB         flywheel speed ±VELOCITY_NUDGE_BIG    RT / LT  hood steeper / flatter by HOOD_NUDGE
+ *   left stick button  clear the speed, hood and turret nudges
+ *   triangle        shot table / MANUAL shot (fixed MANUAL_FLYWHEEL_SPEED and hood; turret still aims)
+ *   hold cross      unjam: flywheel backward gently, gate open, intake outward; let go and all three go back
  *   square / circle tap: hive LEFT / RIGHT cell is up (the Limelight keeps checking it)
  *                   hold 1 s: set that cell and lock / unlock automatic hive detection (short rumble)
  *   share / options reset pose: robot pushed into our LEFT / RIGHT corner, back to the alliance wall.
@@ -94,7 +100,9 @@ public class TeleOp extends OpMode {
 
     @Override
     public void init_loop() {
-        telemetry.addLine(color(bold("Did you remember to zero the turret? :-)"), YELLOW));
+        // Keeps the turret encoder's wrap count going while the turret might be turned by hand
+        telemetry.addLine(String.format("Turret reads %.0f° (check it points there)",
+                Math.toDegrees(robot.readTurretAngle())));
         MatchState.selectAlliance(gamepad2, 2, telemetry);
         // Only remembered here: the alliance can still change, so the corner is turned into a pose at start
         if (gamepad2.shareWasPressed()) initCorner = RED_LEFT_CORNER;
@@ -190,6 +198,7 @@ public class TeleOp extends OpMode {
         if (gamepad1.crossWasPressed()) schedule(robot.intake.toggleOuttake());
 
         if (gamepad1.squareWasPressed()) schedule(robot.matchloader.toggle());
+        if (gamepad1.circleWasPressed()) schedule(robot.pulse());
 
         if (gamepad1.rightBumperWasPressed()) schedule(robot.enableFlywheel());
         if (gamepad1.leftBumperWasPressed()) schedule(robot.launcher.idle());
@@ -202,6 +211,16 @@ public class TeleOp extends OpMode {
         if (gamepad2.dpadRightWasPressed()) schedule(robot.launcher.nudgeTurret(-1));
         if (gamepad2.dpadUpWasPressed()) schedule(robot.launcher.nudgeVelocity(+1));
         if (gamepad2.dpadDownWasPressed()) schedule(robot.launcher.nudgeVelocity(-1));
+        if (gamepad2.rightBumperWasPressed()) schedule(robot.launcher.nudgeVelocityBy(+VELOCITY_NUDGE_BIG));
+        if (gamepad2.leftBumperWasPressed()) schedule(robot.launcher.nudgeVelocityBy(-VELOCITY_NUDGE_BIG));
+        if (gamepad2.rightTriggerWasPressed()) schedule(robot.launcher.nudgeHood(+1));
+        if (gamepad2.leftTriggerWasPressed()) schedule(robot.launcher.nudgeHood(-1));
+        if (gamepad2.leftStickButtonWasPressed()) schedule(robot.launcher.clearNudges());
+        // Shot table <-> manual shot (MANUAL_FLYWHEEL_SPEED, MANUAL_HOOD_FROM_VERTICAL_DEG); the turret keeps aiming
+        if (gamepad2.triangleWasPressed()) schedule(robot.launcher.toggleManualShot());
+
+        if (gamepad2.crossWasPressed()) schedule(robot.startUnjam());
+        if (gamepad2.crossWasReleased()) schedule(robot.stopUnjam());
 
         hiveButton(leftCellButton.update(gamepad2.square, clock.seconds()), Hive.LEFT);
         hiveButton(rightCellButton.update(gamepad2.circle, clock.seconds()), Hive.RIGHT);
@@ -267,7 +286,7 @@ public class TeleOp extends OpMode {
      */
     private void showTelemetry() {
         Launcher launcher = robot.launcher;
-        Shot shot = launcher.getShot();
+        Shot shot = launcher.getAimShot();
         Pose pose = robot.drivebase.getPose();
         double loopMs = loopTimer.milliseconds();
         loopTimer.reset();
@@ -277,9 +296,13 @@ public class TeleOp extends OpMode {
         telemetry.addLine(reachLine(launcher, shot));
         telemetry.addLine(flywheelLine(launcher));
         telemetry.addLine(turretLine(launcher));
+        telemetry.addLine(hoodLine(launcher));
+        telemetry.addLine(launcher.shotModeSummary()); // TABLE or MANUAL (gamepad 2 triangle)
         telemetry.addLine("Alliance " + Html.alliance(MatchState.alliance));
         telemetry.addLine("Hive " + bold(color(MatchState.hive.toString(), MatchState.hive == Hive.LEFT ? PINK : CYAN)) + " " + hiveVisionWord());
-        telemetry.addLine("Intake " + intakeWord(robot.intake.getMode()) + (robot.intake.isFeeding() ? " (feeding)" : ""));
+        telemetry.addLine("Intake " + intakeWord(robot.intake.getMode()) + (robot.intake.isUnjamming()
+                ? " " + bold(color("(unjam)", RED)) : robot.intake.isPulsing() ? " " + bold(color("(pulse)", YELLOW))
+                : robot.intake.isFeeding() ? " (feeding)" : ""));
         telemetry.addLine("Gate " + (robot.gate.isOpen() ? bold(color("open", GREEN)) : bold(color("closed", GRAY))));
         telemetry.addLine("Matchloader " + (robot.matchloader.isDown() ? bold(color("down", GREEN)) : bold(color("up", GRAY))));
 
@@ -289,6 +312,7 @@ public class TeleOp extends OpMode {
             telemetry.addLine(String.format("Flight time %.2f s", shot.timeOfFlight));
             // How far flywheel speed and turret angle can be off and the ball still goes in
             telemetry.addLine(String.format("Speed margin ±%.1f%%", shot.speedTolerance / shot.exitSpeed * 100));
+            telemetry.addLine(String.format("Hood margin ±%.1f°", Math.toDegrees(shot.hoodTolerance)));
             telemetry.addLine(String.format("Aim margin ±%.1f°", Math.toDegrees(shot.angleTolerance)));
             // How far off the hive the turret points to make up for the robot's motion
             telemetry.addLine(String.format("Aim ahead %+.1f°", Math.toDegrees(shot.leadAngle)));
@@ -349,6 +373,7 @@ public class TeleOp extends OpMode {
     }
 
     private static String flywheelLine(Launcher launcher) {
+        if (launcher.isUnjamming()) return "Flywheel " + bold(color("UNJAM (reverse)", RED));
         if (!launcher.isSpinning()) return "Flywheel " + color("off", GRAY);
         double actual = launcher.getFlywheelVelocity();
         double target = launcher.getTargetVelocity();
@@ -357,6 +382,15 @@ public class TeleOp extends OpMode {
         else if (actual < target) word = bold(color("low", YELLOW));
         else word = bold(color("high", RED));
         return String.format("Flywheel %.0f/%.0f ", actual, target) + word + nudge(launcher.getVelocityNudge(), "");
+    }
+
+    /** Where the hood is (estimated) → where it's going, and whether it's following the flywheel's real speed. */
+    private static String hoodLine(Launcher launcher) {
+        String word = launcher.isHoodOnTarget() ? bold(color("ok", GREEN)) : bold(color("moving", YELLOW));
+        String mode = launcher.isHoodCompensating() ? color(" comp", CYAN) : "";
+        return String.format("Hood %.0f°/%.0f° ", Math.toDegrees(launcher.getHoodAngle()),
+                Math.toDegrees(launcher.getHoodTarget())) + word + mode
+                + nudge(Math.toDegrees(launcher.getHoodNudge()), "°");
     }
 
     private static String turretLine(Launcher launcher) {

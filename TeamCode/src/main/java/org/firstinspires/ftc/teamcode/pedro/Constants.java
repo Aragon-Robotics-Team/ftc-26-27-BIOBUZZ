@@ -4,6 +4,7 @@ import com.pedropathing.algorithm.Foresight;
 import com.pedropathing.algorithm.ForesightConfig;
 import com.pedropathing.controllers.Controller;
 import com.pedropathing.follower.Follower;
+import com.pedropathing.localization.Localizer;
 import com.pedropathing.math.Matrix;
 import com.pedropathing.math.Vector2D;
 import com.pedropathing.revhub.drivetrains.Mecanum;
@@ -19,6 +20,7 @@ import org.firstinspires.ftc.robotcore.external.navigation.DistanceUnit;
 /**
  * Drivetrain, localizer and path-following config. Each block has the same shape the Pedro tuners print,
  * so paste their output over it. Run them in order (see Tuning): Mecanum Tuner, Pinpoint Tuner, Foresight Tuner.
+ * While PODS_SWAPPED is true, skip the Pinpoint Tuner: it doesn't know about the swap. See localizerConfig.
  */
 public class Constants {
     // goBILDA 435 RPM mecanum, 104 mm wheels: 93 in/s free at 12 V
@@ -33,15 +35,29 @@ public class Constants {
         c.backRightDirection.set(DcMotorSimple.Direction.FORWARD);
     });
 
+    /**
+     * The pod cables are in each other's Pinpoint ports (strafe pod on X, forward pod on Y), and the code undoes it:
+     * see SwappedPodsPinpointLocalizer. Set false if the cables are ever put the right way round, then run the
+     * Pinpoint Tuner and paste its output over localizerConfig.
+     */
+    public static final boolean PODS_SWAPPED = true;
+
+    /*
+     * Set these five (PODS_SWAPPED, the offsets and the directions) with the Odometry Setup OpMode (Tuning): push the
+     * robot forward, push it left, spin it, and it works them out from the pods' raw counts and prints them to paste
+     * here. Don't flip them by hand: with the swap, which setting moves which axis isn't obvious.
+     * With PODS_SWAPPED, the X port holds the strafe pod and the Y port the forward pod, and the offsets go to the
+     * other port: xPodOffset = the strafe pod's forward offset, yPodOffset = MINUS the forward pod's left one.
+     * The values below are guesses from before Odometry Setup existed (forward read backward on the robot with them).
+     */
     public static PinpointConfig localizerConfig = new PinpointConfig(c -> {
         c.name.set("pinpoint");
         c.podType.set(GoBildaPinpointDriver.GoBildaOdometryPods.goBILDA_4_BAR_POD);
-        // Offsets measured on the robot: keep them if you run the Pinpoint Tuner for the pod directions
-        // Pinpoint convention: X pod's sideways offset (left +), Y (strafe) pod's forward offset (forward +)
-        c.xPodOffset.set(5.0);
-        c.yPodOffset.set(-4.8); // the strafe pod is behind the center
-        c.xPodDirection.set(GoBildaPinpointDriver.EncoderDirection.FORWARD);
-        c.yPodDirection.set(GoBildaPinpointDriver.EncoderDirection.REVERSED);
+        c.xPodOffset.set(-6.84); // strafe pod (on the X port): 4.8 in behind the center
+        c.yPodOffset.set(-4.16); // forward pod (on the Y port): 5.0 in left of the center, negated
+        c.xPodDirection.set(GoBildaPinpointDriver.EncoderDirection.REVERSED);   // strafe pod: must count up moving right
+        // Dec 11: REVERSED read forward as backward on the robot, so flipped
+        c.yPodDirection.set(GoBildaPinpointDriver.EncoderDirection.REVERSED);   // forward pod: must count up moving forward
         c.globalDistanceUnit.set(DistanceUnit.INCH);
         c.offsetUnits.set(DistanceUnit.INCH);
     });
@@ -90,8 +106,15 @@ public class Constants {
         return new Mecanum(hardwareMap, drivetrainConfig);
     }
 
-    public static PinpointLocalizer localizer(HardwareMap hardwareMap) {
-        return new PinpointLocalizer(hardwareMap, localizerConfig);
+    public static Localizer localizer(HardwareMap hardwareMap) {
+        return localizer(hardwareMap, localizerConfig, PODS_SWAPPED);
+    }
+
+    /** A Pinpoint localizer with this config, with the swap fix if the pod cables are swapped (Odometry Setup). */
+    public static Localizer localizer(HardwareMap hardwareMap, PinpointConfig config, boolean podsSwapped) {
+        return podsSwapped
+                ? new SwappedPodsPinpointLocalizer(hardwareMap, config)
+                : new PinpointLocalizer(hardwareMap, config);
     }
 
     public static Foresight foresight() {
@@ -100,7 +123,7 @@ public class Constants {
 
     public static Follower create(HardwareMap h) {
         return new Follower(
-                new PinpointLocalizer(h, localizerConfig),
+                localizer(h),
                 new Mecanum(h, drivetrainConfig),
                 new Foresight(foresightConfig)
         );

@@ -14,7 +14,9 @@ import org.firstinspires.ftc.robotcore.external.Telemetry;
 import org.firstinspires.ftc.teamcode.core.Hive;
 import org.firstinspires.ftc.teamcode.core.MatchState;
 import org.firstinspires.ftc.teamcode.core.Robot;
+import org.firstinspires.ftc.teamcode.core.RobotConstants;
 import org.firstinspires.ftc.teamcode.routines.AutoRoutine;
+import org.firstinspires.ftc.teamcode.subsystems.Launcher;
 import org.firstinspires.ftc.teamcode.routines.Routines;
 import org.firstinspires.ftc.teamcode.util.Html;
 import org.firstinspires.ftc.teamcode.util.MatchLog;
@@ -58,26 +60,26 @@ public class Auto extends OpMode {
 
     @Override
     public void init_loop() {
-        telemetry.addLine(Html.color(bold("Did you remember to zero the turret? :-)"), Html.YELLOW));
         MatchState.selectAlliance(gamepad1, 1, telemetry);
         int index = routines.indexOf(selected);
         if (gamepad1.dpadDownWasPressed()) index = (index + 1) % routines.size();
         if (gamepad1.dpadUpWasPressed()) index = (index + routines.size() - 1) % routines.size();
         selected = routines.get(index);
         AutoRoutine routine = selected.create(robot, MatchState.alliance);
-        if (routine.usesBallVision()) {
-            robot.ballVision.enable(false); // the camera takes a moment to open
-            robot.ballVision.prepare();
-        } else robot.ballVision.stop(); // opened scrolling past one that does: its pipeline would eat loop time
+        // ARDUCAM DISABLED: no ball camera to open for the routine
+//         if (routine.usesBallVision()) {
+//             robot.ballVision.enable(false); // the camera takes a moment to open
+//             robot.ballVision.prepare();
+//         } else robot.ballVision.stop(); // opened scrolling past one that does: its pipeline would eat loop time
 
         telemetry.addData("Routine", "%s   (%d/%d, dpad ↑↓)", bold(selected.toString()), index + 1, routines.size());
         Pose start = routine.startPose();
         telemetry.addData("Place robot at", "x %.1f  y %.1f  h %.0f°", start.x(), start.y(), Math.toDegrees(start.heading()));
-        // The turret was zeroed at INIT: if it's been turned since, the aim and the fused heading are off by as much
-        double turret = Math.toDegrees(robot.launcher.readTurretAngle());
-        if (Math.abs(turret) > 2) {
+        // The turret's encoder is absolute within ±60° of forward: past that it would read the wrong wrap
+        double turret = Math.toDegrees(robot.readTurretAngle());
+        if (Math.abs(turret) > 45) {
             telemetry.addLine(Html.color(bold(String.format("Turret reads %.0f°: face it forward and INIT again", turret)), Html.RED));
-        } else telemetry.addData("Turret", "%.0f°", turret);
+        } else telemetry.addData("Turret", "%.0f° (check it points there)", turret);
         // The pose leans on the hive's tags (and Solo Carry on them for which cell is up): check the Limelight sees them
         int tags = robot.hiveVision.tagsInView();
         if (tags > 0) telemetry.addData("Limelight", "%d hive tags in view", tags);
@@ -94,9 +96,25 @@ public class Auto extends OpMode {
         // Alliance and routine are picked in init_loop, so the routine is built here instead of init()
         AutoRoutine routine = selected.create(robot, MatchState.alliance);
         follower.setPose(routine.startPose());
+        // Read the hive from its tags in every auto (must be set before robot.start(), which starts the camera)
+        robot.hiveVision.setEnabled(RobotConstants.Vision.AUTO_HIVE_DETECTION);
         routine.setUp();
 
         robot.start();
+        if (RobotConstants.Launcher.AUTO_MANUAL_SHOT) {
+            // Preset flywheel speed and hood per launch zone (AUTO_CLOSE_* in the audience half, AUTO_FAR_* in the
+            // rear half); no table, no offsets on top. The turret still aims
+            robot.launcher.setManualShot(true);
+            robot.launcher.setManualShotByZone(true);
+        } else if (RobotConstants.Launcher.AUTO_FIXED_HOOD) {
+            // One hood angle for every Auto shot (the offset doesn't apply to a held hood)
+            // The setting is the hood from vertical (the team's 15°..35°); the code works in launch angle, 90° minus it
+            robot.launcher.setHoodOverride(Math.toRadians(90 - RobotConstants.Launcher.AUTO_HOOD_FROM_VERTICAL_DEG));
+        } else {
+            robot.launcher.setHoodNudge(Math.toRadians(RobotConstants.Launcher.AUTO_HOOD_OFFSET_DEG));
+        }
+        robot.fixedFlywheelSpeed = RobotConstants.Launcher.AUTO_MANUAL_SHOT ? 0 : RobotConstants.Launcher.AUTO_FLYWHEEL_SPEED;
+        robot.launcher.setTurretNudge(Math.toRadians(RobotConstants.Launcher.AUTO_TURRET_OFFSET_DEG));
         // Every run is logged for the path planner (tools/path-planner, Logs tab)
         pathLog = PathLog.start(hardwareMap, follower, selected.toString(), MatchState.alliance);
         schedule(routine.autoRoutine());
@@ -119,6 +137,13 @@ public class Auto extends OpMode {
                 + Html.GAP + bold("Hive: " + MatchState.hive));
         telemetry.addLine(String.format("Pose  x %.1f  y %.1f  h %.0f°", pose.x(), pose.y(), Math.toDegrees(pose.heading())));
         telemetry.addLine("Follower " + follower.mode());
+        // Which hood code is running (Dec 12: fixed Auto hood): "FIXED 18.0° from vertical (72.0° launch) servo 0.644"
+        double hood = robot.launcher.getHoodTarget();
+        if (robot.launcher.isManualShot()) telemetry.addLine(robot.launcher.shotModeSummary());
+        telemetry.addLine(String.format("Hood  %s %.1f° from vertical (%.1f° launch)  servo %.3f",
+                robot.launcher.isManualShot() ? "MANUAL"
+                        : RobotConstants.Launcher.AUTO_FIXED_HOOD ? "FIXED" : "auto", 90 - Math.toDegrees(hood),
+                Math.toDegrees(hood), Launcher.hoodPosition(hood)));
         if (running.status() != null) telemetry.addLine("Doing  " + running.status());
         double loopMs = loopTimer.milliseconds();
         loopTimer.reset();

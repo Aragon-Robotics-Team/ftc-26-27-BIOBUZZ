@@ -17,7 +17,7 @@ import org.firstinspires.ftc.teamcode.core.RobotConstants;
  * corrected; each loop its motion since the last one moves the filter's pose, and HiveVision hands the filter what the
  * Limelight sees. With nothing seen it's the Pinpoint's pose, moved by any reset.
  *
- * Pedro's tuners still use the bare Pinpoint (Constants.localizer).
+ * Pedro's tuners use the odometry alone (Constants.localizer).
  */
 public class FusedLocalizer implements Localizer {
     private final Localizer odometry;
